@@ -11,7 +11,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const en = () => g(() => GM_LANG.get() === 'en', false);
   const N = (x) => { const v = Math.round(x || 0); return String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, en() ? ',' : '.') };
-  const JUEGOS = { crash: ['Crash', 'Crash'], ruleta: ['Ruleta', 'Roulette'], minas: ['Minas', 'Mines'], carrera: ['Caballos', 'Horse race'], blackjack: ['Blackjack', 'Blackjack'], moneda: ['Cara o cruz', 'Coin flip'] };
+  const JUEGOS = { crash: ['Crash', 'Crash'], ruleta: ['Ruleta', 'Roulette'], minas: ['Minas', 'Mines'], carrera: ['Caballos', 'Horse race'], blackjack: ['Blackjack', 'Blackjack'], moneda: ['Cara o cruz', 'Coin flip'], subasta: ['Subasta', 'Auction'] };
   const MAX = 3, VIDA = 4000, ESPERA = 60000;
   const vistos = new Map();                       // "jugador|juego" -> hora del ultimo aviso
   let host = null, canal = null, yo = null;
@@ -46,7 +46,9 @@
     const el = document.createElement('button');
     el.type = 'button'; el.className = 'avj-t'; el.dataset.notr = '1';
     const cara = g(() => String(av(f.id, 'sm')).replace(/ data-prof="[^"]*"/, ''), '');
-    el.innerHTML = `${cara}<span class="avj-x"><b>${esc(f.n)}</b> ${en() ? 'is playing' : 'está jugando'} <b>${esc(nom)}</b>${r.stake > 0 ? ` <i>·</i> <b class="num">${N(r.stake)}</b><span class="cn"></span>` : ''}</span>`;
+    // Subasta a ciegas (db/089): la fila llega al ABRIR la subasta, para que los demas entren a pujar
+    const que = r.juego === 'subasta' ? `${en() ? 'started an' : 'ha abierto una'} <b>${en() ? 'auction' : 'subasta'}</b>` : `${en() ? 'is playing' : 'está jugando'} <b>${esc(nom)}</b>`;
+    el.innerHTML = `${cara}<span class="avj-x"><b>${esc(f.n)}</b> ${que}${r.stake > 0 ? ` <i>·</i> <b class="num">${N(r.stake)}</b><span class="cn"></span>` : ''}</span>`;
     // Minas es de uno solo: tocar el aviso abre la vista para mirar su partida en directo (espectar.js); el resto lleva al juego
     const ver = r.juego === 'minas' && !!window.GM_ESPECTAR;
     if (ver) el.insertAdjacentHTML('beforeend', `<span class="avj-ver">${en() ? 'Watch' : 'Ver'}</span>`);
