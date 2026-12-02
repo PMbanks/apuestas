@@ -380,7 +380,7 @@
   // lo de abajo de lo destapado: vender todo (si es tuyo) y abrir otro
   function finRev(nodo, r) {
     const f = nodo.querySelector('[data-ct-fin]'); if (!f) return;
-    const mios = (r.objetos || []).filter((o) => o.estado === 'garaje' && r.ganador === yo()), suma = mios.reduce((a, o) => a + o.precio, 0);
+    const mios = (r.objetos || []).filter((o) => o.estado === 'garaje' && r.ganador === yo() && !nodo.querySelector(`.ct-o.vendida[data-o="${o.id}"]`)), suma = mios.reduce((a, o) => a + o.precio, 0);
     const tit = nodo.querySelector('[data-ct-tit]');
     if (r.estado === 'vendido' && tit) {
       const v = (r.objetos || []).reduce((a, o) => a + o.precio, 0) - r.pago, mio = r.ganador === yo();
@@ -440,7 +440,10 @@
     S.vendiendo = true;
     const d = await llama('ct_vender', { p_ids: ids });
     S.vendiendo = false;
-    if (d && d.vendido) { suena('monedas'); fx('gana', d.vendido, { el: el.querySelector('[data-ct-fin]') || el.querySelector('[data-ct-gar]') }); marcaVendidas(ids); const c = J.ctx; if (c && c.refresh) try { c.refresh() } catch {} }
+    if (!d) return;
+    // d === true: vendio, pero una respuesta mas nueva ya se aplico (puede ser de antes de la venta): se marca igual y se vuelve a pedir
+    if (d.vendido) { suena('monedas'); fx('gana', d.vendido, { el: el.querySelector('[data-ct-fin]') || el.querySelector('[data-ct-gar]') }) } else carga();
+    marcaVendidas(ids); const c = J.ctx; if (c && c.refresh) try { c.refresh() } catch {}
   }
   async function accion(a, v) {
     const r = ronda();
