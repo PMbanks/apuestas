@@ -4,12 +4,23 @@
   {
    "id": "containers-0212",
    "fecha": "2026-12-02",
-   "hora": "02:12",
+   "hora": "22:09",
    "titulo": "Subasta de containers",
    "texto": "La subasta ahora es de containers: echáis un vistazo desde la puerta (hay cosas tapadas), pujáis a la vista entre 2 o más y quien gana se lleva todo y lo vende. Los precios cambian cada vez.",
    "titulo_en": "Container auction",
    "texto_en": "The auction is now for containers: peek from the door (some things are covered), bid in the open with 2 or more players, and the winner takes everything and sells it. Prices change every time.",
    "img": "novedades/containers.webp",
+   "ir": "juegos"
+  },
+  {
+   "id": "minas-fluido-0212",
+   "fecha": "2026-12-02",
+   "hora": "02:30",
+   "titulo": "Minas va más fino",
+   "texto": "Las casillas responden en cuanto las tocas, la gema sale con chispas y la mina estalla de verdad.",
+   "titulo_en": "Smoother Mines",
+   "texto_en": "Tiles react the moment you tap them, gems pop with sparkles and mines really blow up.",
+   "img": "novedades/minas-fluido.webp",
    "ir": "juegos"
   },
   {
