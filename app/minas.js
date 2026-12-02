@@ -39,7 +39,7 @@
     el = document.createElement('div');
     el.className = 'mn'; el.setAttribute('data-notr', '');
     let celdas = '';
-    for (let i = 0; i < 25; i++) celdas += `<button type="button" class="mn-c" data-mn="abrir" data-v="${i}" aria-label="${i + 1}"><span class="mn-ci"><span class="mn-f"></span><span class="mn-b"></span></span></button>`;
+    for (let i = 0; i < 25; i++) celdas += `<button type="button" class="mn-c" data-mn="abrir" data-v="${i}" aria-label="${i + 1}" style="--o:${(i % 5) + Math.floor(i / 5)}"><span class="mn-ci"><span class="mn-f"></span><span class="mn-b"></span></span></button>`;
     el.innerHTML = `
       <div class="mn-side">
         <p class="mn-how">${t('Elige cuántas minas y cuánto pones. Cada casilla buena sube el multiplicador; retírate antes de pisar una mina.')}</p>
@@ -58,7 +58,7 @@
           <div><span class="lab">${t('Si te retiras')}</span><b class="num" data-pay>0</b></div>
           <div><span class="lab">${t('Siguiente casilla')}</span><b class="num" data-nx></b></div>
         </div>
-        <div class="mn-board" data-board>${celdas}<div class="mn-flash" data-flash></div></div>
+        <div class="mn-board" data-board>${celdas}<div class="mn-flash" data-flash></div><div class="mn-gana"></div></div>
         <p class="mn-msg" data-msg></p>
         <div class="mn-lt"><span class="lab">${t('Tabla de multiplicadores')}</span><span class="mn-lt2 num" data-ltk></span></div>
         <div class="mn-lad" data-lad><div class="mn-lad-in" data-ladin></div></div>
@@ -67,15 +67,23 @@
     engancha(el, saldo, () => boton());
     el.addEventListener('input', (e) => { if (e.target.matches('[data-mn-m]')) ponMinas(+e.target.value) });
     clics(el, 'data-mn', (b) => accion(b.dataset.mn, b.dataset.v));
-    document.addEventListener('visibilitychange', () => { if (!document.hidden && S.on && visible()) carga() });
+    // PM 02-12 ("tiene lag"): respuesta al momento al poner el dedo; el resultado (gema o mina) solo sale cuando contesta la base
+    const suelta = () => { const c = el.querySelector('.mn-c.pulsa'); if (c) c.classList.remove('pulsa') };
+    el.addEventListener('pointerdown', (e) => {
+      const c = e.target.closest && e.target.closest('.mn-c'); if (!c || c.disabled || S.ocupa || !enJuego() || (e.button || 0) !== 0) return;
+      suelta(); c.classList.add('pulsa'); S.sonPd = performance.now(); fx('sonido', 'casilla');
+    });
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((n) => el.addEventListener(n, () => requestAnimationFrame(suelta)));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden && S.on && visible() && !S.ocupa) carga() });   // nunca con una casilla esperando a la base
   }
   function ponMinas(m) {
     if (enJuego()) return;
+    S.finVisto = null;   // al cambiar las minas se deja de ensenar la partida acabada: tablero, cabeza y pista vuelven juntos a limpio
     S.m = Math.min(24, Math.max(1, m | 0)); guarda('mn-minas', S.m);
     const r = el.querySelector('[data-mn-m]'); if (r && +r.value !== S.m) r.value = S.m;
     r && r.style.setProperty('--p', ((S.m - 1) / 23 * 100).toFixed(1) + '%');
     txt(el.querySelector('[data-mv]'), String(S.m));
-    if (!enJuego() && S.finVisto == null) tablero();
+    tablero();
     cabeza(); escalera(); boton();
   }
 
@@ -118,7 +126,8 @@
   // el tablero: clases por casilla (sin rehacer los nodos, para que las animaciones no se corten)
   function tablero(nueva) {
     const p = partida(), cur = enJuego(), fin = p && !cur && S.finVisto === p.id;
-    const ab = new Set(cur || fin ? p.abiertas : []), mapa = new Set(fin && p.mapa ? p.mapa : []);
+    const ab = new Set(cur || fin ? p.abiertas : []), mapa = new Set(fin && p.mapa ? p.mapa : []), orden = cur || fin ? p.abiertas : [];
+    const bx = fin && p.boom != null ? [p.boom % 5, Math.floor(p.boom / 5)] : null;
     el.querySelector('[data-board]').classList.toggle('vivo', cur);
     el.querySelectorAll('.mn-c').forEach((c) => {
       const i = +c.dataset.v, b = c.querySelector('.mn-b');
@@ -128,7 +137,14 @@
       else if (fin) { const m = mapa.has(i); k += ' vista ' + (m ? 'bomba' : 'gema'); const kk = m ? 'b' : 'g'; if (b._k !== kk) { b._k = kk; b.innerHTML = m ? BOMBA : GEMA } }
       if (S.pend === i) k += ' espera';
       if (c.className !== k) c.className = k;
-      c.disabled = !cur || ab.has(i) || S.ocupa;
+      // al pisar una mina las demas se destapan en ola desde ella; sin mina, todas a la vez
+      const d = fin && !ab.has(i) ? (bx ? (0.12 + 0.045 * Math.hypot(i % 5 - bx[0], Math.floor(i / 5) - bx[1])).toFixed(3) + 's' : '.15s') : '';
+      if (c._d !== d) { c._d = d; if (d) c.style.setProperty('--d', d); else c.style.removeProperty('--d') }
+      const w = ab.has(i) ? String(orden.indexOf(i)) : '';
+      if (c._w !== w) { c._w = w; if (w) c.style.setProperty('--w', w); else c.style.removeProperty('--w') }
+      // mientras contesta la base no se desactivan las 25 (cada cambio de disabled recalculaba estilos en todo el tablero): accion() ya
+      // ignora toques con S.ocupa
+      const dis = !cur || ab.has(i); if (c.disabled !== dis) c.disabled = dis;
     });
   }
   function cabeza() {
@@ -136,7 +152,9 @@
     const k = cur || fin ? p.abiertas.length : 0, m = cur || fin ? p.minas : S.m, st = cur || fin ? p.stake : stake.v;
     const x = cur || fin ? Number(p.mult) : 1;
     const xe = el.querySelector('[data-x]');
-    txt(xe, '×' + X(x)); xe.className = 'num mn-x' + (k ? ' sube' : '');
+    const xs = '×' + X(x);
+    if (xe._t !== xs && k && xe._t != null && xe.animate && !GM_JX.quieto()) { try { xe.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.16)', offset: .4 }, { transform: 'scale(1)' }], { duration: 340, easing: 'cubic-bezier(.2,.8,.3,1)' }) } catch {} }
+    txt(xe, xs); if (xe.className !== 'num mn-x') xe.className = 'num mn-x';
     const pay = fin ? p.pago : cobra(st, x);
     html(el.querySelector('[data-pay]'), (k || fin ? N(pay) : '·') + (k || fin ? coin() : ''));
     const nx = k < 25 - m ? (cur && p.siguiente != null ? Number(p.siguiente) : mult(m, k + 1)) : null;   // en juego, lo que dice la base
@@ -151,21 +169,33 @@
     const [a, ca] = PARADAS[i], [b, cb] = PARADAS[i + 1], u = Math.min(1, Math.max(0, (m - a) / (b - a)));
     return 'rgb(' + ca.map((v, j) => Math.round(v + (cb[j] - v) * u)).join(',') + ')';
   }
+  // PM 02-12: la pista se construye una vez por numero de minas y en cada casilla solo cambian clases y textos (antes se rehacian
+  // los 24 pasos con innerHTML en cada toque: muchos cambios de DOM y recalculo de estilos en el movil)
   function escalera() {
     const p = partida(), cur = enJuego(), fin = !!(p && !cur && S.finVisto === p.id && p.minas === S.m);
     const m = cur || fin ? p.minas : S.m, k = cur || fin ? p.abiertas.length : 0, max = Math.min(25 - m, 24), st = cur || fin ? p.stake : stake.v;
     const boom = fin && p.boom != null;
-    let h = '';
+    const box = el.querySelector('[data-ladin]');
+    if (box._m !== m) {
+      box._m = m; let h = '';
+      for (let i = 1; i <= max; i++) h += `<div class="mn-st"><i class="mn-tag"></i><span class="mn-dot"><b class="num"></b></span><b class="num mn-sx"></b><em class="num"></em></div>`;
+      box.innerHTML = h; box._h = null;
+    }
+    const pasos = box.children;
     for (let i = 1; i <= max; i++) {
+      const n = pasos[i - 1]; if (!n) break;
       // el paso actual y el siguiente, con lo que dice la base (una partida empezada antes de un cambio de tabla cobra lo guardado)
       const x = (cur || fin) && i === k ? Number(p.mult) : cur && i === k + 1 && p.siguiente != null ? Number(p.siguiente) : mult(m, i), ahora = (cur || (fin && !boom)) && i === k, sig = cur && i === k + 1, pum = boom && i === k + 1;
-      const cls = (i <= k ? 'ok' : '') + (ahora ? ' cur' : '') + (sig ? ' sig' : '') + (pum ? ' boom' : '') + (fin ? ' fin' : '');
+      const cls = 'mn-st' + (i <= k ? ' ok' : '') + (ahora ? ' cur' : '') + (sig ? ' sig' : '') + (pum ? ' boom' : '') + (fin ? ' fin' : '');
       const tag = ahora ? t(fin ? 'Cobrado' : 'Si te retiras') : sig ? t('Siguiente casilla') : pum ? t('Mina') : '';
       const pay = ahora ? N(fin ? p.pago : cobra(st, x)) : sig ? N(cobra(st, x)) : '';
-      h += `<div class="mn-st ${cls}" style="--c:${colorX(x)}"><i class="mn-tag">${tag}</i><span class="mn-dot"><b class="num">${pum ? '✕' : i}</b></span><b class="num mn-sx">×${X(x)}</b>${pay ? `<em class="num">${pay}${coin()}</em>` : ''}</div>`;
+      if (n.className !== cls) n.className = cls;
+      const c = colorX(x); if (n._c !== c) { n._c = c; n.style.setProperty('--c', c) }
+      const [tg, dot, sx, em] = [n.children[0], n.children[1].firstChild, n.children[2], n.children[3]];
+      txt(tg, tag); txt(dot, pum ? '✕' : String(i)); txt(sx, '×' + X(x)); html(em, pay ? `${pay}${coin()}` : '');
     }
     txt(el.querySelector('[data-ltk]'), cur || fin ? (en() ? `${k} of ${max}` : `${k} de ${max}`) : (en() ? `up to ×${X(mult(m, max))}` : `hasta ×${X(mult(m, max))}`));
-    html(el.querySelector('[data-ladin]'), h); centra();
+    centra();
   }
   // lleva la pista al paso actual: se desliza con transform (se queda aunque la app descuelgue y vuelva a colgar el nodo); si la pista
   // aun no tiene ancho (nodo fuera de la pagina), lo hace el ResizeObserver en cuanto lo tenga
@@ -210,6 +240,9 @@
   }
 
   /* ---------- jugar ---------- */
+  // lo pesado de fuera (refrescar la app entera, el ranking) espera a que acaben las animaciones y a un hueco libre del navegador:
+  // en el movil cada refresco entero es un tiron de cientos de ms y antes caia en mitad del giro o de la celebracion
+  const luego = (fn, min, max) => setTimeout(() => { try { if (window.requestIdleCallback) requestIdleCallback(() => fn(), { timeout: max }); else fn() } catch { fn() } }, min);
   function aviso(m) { txt(el.querySelector('[data-aviso]'), m || '') }
   async function accion(a, v) {
     if (a === 'm') return ponMinas(+v);
@@ -227,14 +260,15 @@
       const r = await J.rpc('minas_empezar', { p_stake: stake.v, p_minas: S.m });
       S.saldo = r.saldo; S.finVisto = null; S.visto = r.partida.id;
       D = { ...D, partida: r.partida }; suena('ficha'); cuenta();
-      const bd = el.querySelector('[data-board]'); bd.classList.remove('nueva'); void bd.offsetWidth; bd.classList.add('nueva');
-      if (J.ctx.refresh) J.ctx.refresh();
+      const bd = el.querySelector('[data-board]'); bd.classList.remove('nueva', 'cobra', 'pum'); void bd.offsetWidth; bd.classList.add('nueva');
+      clearTimeout(S.tN); S.tN = setTimeout(() => bd.classList.remove('nueva'), 800);
+      if (J.ctx.refresh) luego(() => J.ctx.refresh(), 700, 2500);   // la app entera, cuando ya ha entrado el tablero y hay hueco
     } catch (e) { const m = msgErr(e, 'db/073'); aviso(m); J.toast(esc(m)) }
     finally { S.ocupa = false; pinta() }
   }
   async function abrir(i) {
     if (!enJuego()) return;
-    S.ocupa = true; S.pend = i; tablero(); boton(); fx('sonido', 'casilla');
+    S.ocupa = true; S.pend = i; tablero(); boton(); if (!(performance.now() - (S.sonPd || 0) < 1500)) fx('sonido', 'casilla'); S.sonPd = 0;
     let r = null;
     try { r = await J.rpc('minas_abrir', { p_casilla: i }) } catch (e) { const m = msgErr(e, 'db/073'); aviso(m); J.toast(esc(m)) }
     S.pend = null; S.ocupa = false;
@@ -244,8 +278,9 @@
     if (r.mina) {
       S.finVisto = r.partida.id; fx('sonido', 'explosion');
       pinta();
-      const bd = el.querySelector('[data-board]'); bd.classList.remove('pum'); void bd.offsetWidth; bd.classList.add('pum');
-      setTimeout(() => fx('pierde', r.partida.stake, { el: bd }), 450);
+      const bd = el.querySelector('[data-board]'); bd.classList.remove('pum', 'cobra'); void bd.offsetWidth; bd.classList.add('pum');
+      clearTimeout(S.tP); S.tP = setTimeout(() => bd.classList.remove('pum'), 1300);
+      setTimeout(() => fx('pierde', r.partida.stake, { el: { getBoundingClientRect: () => bd.getBoundingClientRect() } }), 450);
       txt(msg, en() ? `Mine! You lose ${N(r.partida.stake)}` : `¡Mina! Pierdes ${N(r.partida.stake)}`); msg.className = 'mn-msg lose';
       fin();
     } else if (r.partida.estado === 'cobrada') {
@@ -253,7 +288,11 @@
       gana(r.partida);
       txt(msg, en() ? `All safe tiles! ×${X(r.partida.mult)} · +${N(r.partida.pago)}` : `¡Todas las buenas! ×${X(r.partida.mult)} · +${N(r.partida.pago)}`); msg.className = 'mn-msg win';
       fin();
-    } else { fx('sonido', 'gema'); tablero(i); cabeza(); escalera(); boton(); justo(); txt(msg, ''); }
+    } else {
+      fx('sonido', 'gema'); tablero(i); cabeza(); escalera(); boton(); justo(); txt(msg, '');
+      // la gema nueva solo brilla una vez: si la app vuelve a colgar el tablero, no se repite
+      const c = el.querySelector(`.mn-c[data-v="${i}"]`); clearTimeout(S.tA); S.tA = setTimeout(() => { if (c) c.classList.remove('anim') }, 1000);
+    }
   }
   async function cobrar() {
     const p = partida(); if (!p || !p.abiertas.length) return;
@@ -269,11 +308,16 @@
     finally { S.ocupa = false; boton() }
   }
   // el momento de ganar: jingle y estallido de monedas con lo que te llevas limpio
-  function gana(p) { fx('sonido', 'gema'); fx('gana', p.pago - p.stake, { el: el.querySelector('[data-board]') }) }
+  function gana(p) {
+    const bd = el.querySelector('[data-board]');
+    bd.classList.remove('cobra'); void bd.offsetWidth; bd.classList.add('cobra');
+    clearTimeout(S.tC); S.tC = setTimeout(() => bd.classList.remove('cobra'), 1600);
+    fx('sonido', 'gema'); fx('gana', p.pago - p.stake, { el: { getBoundingClientRect: () => bd.getBoundingClientRect() } });
+  }
   function fin() {
-    if (J.ctx.refresh) setTimeout(() => J.ctx.refresh(), 400);
-    if (hooks.rank) setTimeout(hooks.rank, 600);
-    setTimeout(() => { J.rpc('minas_estado').then((d) => { const keep = S.finVisto; D = d; S.saldo = d.saldo; S.finVisto = keep; recientes() }).catch(() => {}) }, 700);
+    if (J.ctx.refresh) luego(() => J.ctx.refresh(), 1300, 2000);
+    if (hooks.rank) luego(hooks.rank, 1700, 2000);
+    setTimeout(() => { J.rpc('minas_estado').then((d) => { const keep = S.finVisto; D = d; S.saldo = d.saldo; S.finVisto = keep; recientes() }).catch(() => {}) }, 1900);
   }
 
   window.GM_MINAS = {
