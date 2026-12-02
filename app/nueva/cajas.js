@@ -1625,21 +1625,5 @@
     estado: () => ({ tab: S.tab, girando: !!anim }),
     // lo que usa Mejorar (mejora.js) para no repetirlo
     util: { ctx: () => ctx, item, asegura, pic, color, nombre, esLujo, av, recarga: () => cargar(true) },
-    // la tira de abrir una caja para la Subasta a ciegas (subasta.js, db/089): la misma tira, los mismos tickets y los mismos sonidos.
-    // Solo ensena lo que la base ya ha abierto (inv); no abre ni cobra nada.
-    tira: {
-      async prepara(c, caseId, inv) {
-        if (!ctx) ctx = c;
-        const info = await cargaCaja(caseId);
-        if (inv && inv.item) await asegura([inv.item]);
-        return info;
-      },
-      nueva: (info, inv) => nuevaTira(info, inv),
-      html: (t, fin) => vTira(t, fin ? 'fin' : 'gira'),
-      gira: (strip, t) => gira(strip, t, DUR[0]),
-      ticket: (strip, t, inv, info) => tkEnTira(strip, t, inv, info),
-      fin: (t, inv) => tkFinTira(t, inv),
-      esTk, item, src, color, nombre,
-    },
   };
 })();
