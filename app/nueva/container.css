@@ -106,6 +106,11 @@
 .ct-amt .cn{--s:22px}
 .ct-fila .ct-bid{width:auto;height:50px;padding:0 20px}
 .ct-gano{font:700 18px var(--disp);color:var(--win)}
+.ct-super{margin-bottom:12px;font:600 14px var(--sans);color:var(--ct-lose);animation:ct-entra .35s cubic-bezier(.2,.9,.3,1.3)}.ct-super b{margin-left:4px}
+.ct-destella{animation:ct-destella .6s ease-out}
+@keyframes ct-destella{0%{text-shadow:0 0 22px rgba(255,220,133,.9)}100%{text-shadow:none}}
+.ct-big.ct-tiembla{animation:ct-tiembla .45s ease-out}
+@keyframes ct-tiembla{20%{transform:translateX(-7px)}40%{transform:translateX(6px)}60%{transform:translateX(-4px)}80%{transform:translateX(2px)}}
 .ct-help{margin-top:10px;font:12px var(--mono);color:var(--dim)}.ct-help.lose{color:var(--ct-lose)}
 .ct-pujas ul{list-style:none;display:flex;flex-direction:column;gap:2px;margin-top:8px}
 .ct-pujas li{display:grid;grid-template-columns:18px minmax(0,1fr) auto auto;align-items:center;gap:8px;padding:5px 0;font:13px var(--sans);color:var(--mute)}
@@ -200,7 +205,7 @@
 @media (min-width:981px){
   .ctn{gap:36px}
   .ct-viva{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);column-gap:48px;align-items:start}
-  .ct-temas{margin:0;padding:6px 0 10px}
+  .ct-temas{flex-wrap:wrap;overflow:visible;margin:0;padding:6px 0 10px}
   .ct-tm{width:184px}
   .ct-go-w .go,.ct-acc .go,.ct-fin .go{width:auto;min-width:300px}
   .ct-grid{grid-template-columns:repeat(auto-fill,minmax(128px,1fr))}

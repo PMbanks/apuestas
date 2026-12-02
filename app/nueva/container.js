@@ -128,7 +128,12 @@
     const antes = ronda();
     D = d; S.saldo = d.saldo;
     const r = d.ronda;
-    if (r && antes && antes.id === r.id && r.estado === 'pujas' && antes.puja !== r.puja && r.lider !== yo()) suena('ficha');
+    if (r && antes && antes.id === r.id && r.estado === 'pujas' && antes.puja !== r.puja) {
+      S.bigDe = antes.puja || antes.reserva;                                   // el numero grande sube contando desde aqui
+      if (r.lider !== yo()) suena('ficha');
+      // iba ganando yo y me han superado: aviso, sonido flojo y temblor
+      if (antes.lider === yo() && r.lider !== yo() && antes.puja) { S.superado = { cant: antes.puja, t: Date.now() }; suena('pierde') }
+    }
     if (r && antes && antes.id === r.id && antes.estado === 'mesa' && r.estado === 'pujas') suena('campana');
     // se acaba de cerrar (o se cerro hace poco y no se ha visto aqui): se destapa todo
     if (r && (r.estado === 'vendido' || r.estado === 'desierto') && !S.vistas.has(r.id)) {
@@ -251,7 +256,26 @@
     if (escribiendo) return boton();
     if (f && nodo.contains(f)) f.blur();
     html(nodo, h); nodo.dataset.r = r.id; nodo.dataset.p = r.puja;
-    boton();
+    boton(); subeBig(r); avisoSuperado();
+  }
+  // la puja grande sube contando desde la anterior (una vez por puja nueva)
+  function subeBig(r) {
+    const b = el.querySelector('[data-ct-big]'), de = S.bigDe; S.bigDe = null;
+    if (!b || de == null || !r.puja || de === r.puja) return;
+    b.classList.remove('ct-destella'); void b.offsetWidth; b.classList.add('ct-destella');
+    if (quieto()) return;
+    const t0 = performance.now(), a = de, z = r.puja;
+    const paso = (t) => { if (!b.isConnected) return; const k = Math.min(1, (t - t0) / 500), e = 1 - Math.pow(1 - k, 3); b.textContent = N(a + (z - a) * e); if (k < 1) requestAnimationFrame(paso) };
+    requestAnimationFrame(paso);
+  }
+  // "te han superado": 3 s en la zona de pujar
+  function avisoSuperado() {
+    const s0 = S.superado; if (!s0) return;
+    if (Date.now() - s0.t > 3000) { S.superado = null; return }
+    const z = el.querySelector('.ct-pujar'), big = el.querySelector('.ct-big');
+    if (z && !z.querySelector('.ct-super')) z.insertAdjacentHTML('afterbegin', `<p class="ct-super">${L('Te han superado: te devolvemos', 'You were outbid:')} <b class="num">${N(s0.cant)}</b>${coin()}${en() ? ' returned' : ''}</p>`);
+    if (big && !s0.temblo) { s0.temblo = 1; big.classList.remove('ct-tiembla'); void big.offsetWidth; big.classList.add('ct-tiembla') }
+    clearTimeout(S.tSuper); S.tSuper = setTimeout(() => { S.superado = null; const x = el && el.querySelector('.ct-super'); if (x) x.remove() }, 3000 - (Date.now() - s0.t));
   }
   function boton() {
     const b = el && el.querySelector('[data-ct-bid]'), r = ronda(); if (!b || !r || r.estado !== 'pujas') return;
