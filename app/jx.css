@@ -193,7 +193,7 @@
 .mn-board.nueva .mn-c{animation:mn-in .35s calc(var(--o,0) * 12ms) var(--ease) both}
 @keyframes mn-in{from{transform:scale(.85);opacity:.4}}
 @media (prefers-reduced-motion:reduce){
-  .mn-ci,.mn-c.vista .mn-ci{transition:none}
+  .mn-ci,.mn-c.vista,.mn-c.vista .mn-ci{transition:none}
   .mn-c.anim .mn-b svg,.mn-board.pum .mn-c.boom .mn-b svg,.mn-board.pum,.mn-board.nueva .mn-c,.mn-board.cobra .mn-c.gema.abierta .mn-b svg,.mn-c.espera .mn-f::before{animation:none}
   .mn-c::before,.mn-c::after,.mn-c .mn-chispa{animation:none!important;opacity:0}
   .mn-board.vivo .mn-c.pulsa .mn-ci,.mn-c.espera .mn-ci{transform:none}

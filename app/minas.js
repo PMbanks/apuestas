@@ -73,7 +73,9 @@
       const c = e.target.closest && e.target.closest('.mn-c'); if (!c || c.disabled || S.ocupa || !enJuego() || (e.button || 0) !== 0) return;
       suelta(); c.classList.add('pulsa'); S.sonPd = performance.now(); fx('sonido', 'casilla');
     });
-    ['pointerup', 'pointercancel', 'pointerleave'].forEach((n) => el.addEventListener(n, () => requestAnimationFrame(suelta)));
+    // pointerleave no sube: se escucha en captura, y un dedo que se suelta fuera del tablero tambien limpia (Codex 02-12)
+    ['pointerup', 'pointercancel', 'pointerleave'].forEach((n) => el.addEventListener(n, () => requestAnimationFrame(suelta), true));
+    window.addEventListener('pointerup', () => requestAnimationFrame(suelta));
     document.addEventListener('visibilitychange', () => { if (!document.hidden && S.on && visible() && !S.ocupa) carga() });   // nunca con una casilla esperando a la base
   }
   function ponMinas(m) {
