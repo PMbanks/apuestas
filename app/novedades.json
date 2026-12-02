@@ -2,14 +2,14 @@
  "_como": "Novedades de la app (boton Novedades de arriba y pantalla Novedades). Para anadir una, copia una entrada arriba del todo con un id nuevo. fecha AAAA-MM-DD y hora HH:MM (hora de Madrid). img: ruta dentro de app/img (por ejemplo novedades/cajas.webp o lujo/rolex-daytona.webp) o una URL entera; puede ser una lista de hasta 3 para un montaje (el panel usa la primera). ir (opcional): partidos, apuestas, colegas, liga, cajas, chat, monedero, juegos, directo, recompensas. Opcional: titulo_en y texto_en para el ingles. Titulo de pocas palabras y texto de una linea.",
  "entradas": [
   {
-   "id": "minas-fluido-0212",
+   "id": "containers-0212",
    "fecha": "2026-12-02",
-   "hora": "02:30",
-   "titulo": "Minas va más fino",
-   "texto": "Las casillas responden en cuanto las tocas, la gema sale con chispas y la mina estalla de verdad.",
-   "titulo_en": "Smoother Mines",
-   "texto_en": "Tiles react the moment you tap them, gems pop with sparkles and mines really blow up.",
-   "img": "novedades/minas-fluido.webp",
+   "hora": "02:12",
+   "titulo": "Subasta de containers",
+   "texto": "La subasta ahora es de containers: echáis un vistazo desde la puerta (hay cosas tapadas), pujáis a la vista entre 2 o más y quien gana se lleva todo y lo vende. Los precios cambian cada vez.",
+   "titulo_en": "Container auction",
+   "texto_en": "The auction is now for containers: peek from the door (some things are covered), bid in the open with 2 or more players, and the winner takes everything and sells it. Prices change every time.",
+   "img": "novedades/containers.webp",
    "ir": "juegos"
   },
   {
@@ -21,17 +21,6 @@
    "titulo_en": "Liar's Dice",
    "texto_en": "New in Games: open a table for 2 to 6, everyone pays the same and gets 5 hidden dice. Raise the bid or call Liar! and the cups come up. The last one with dice takes the pot.",
    "img": "novedades/dudo.webp",
-   "ir": "juegos"
-  },
-  {
-   "id": "subasta-0212",
-   "fecha": "2026-12-02",
-   "hora": "01:25",
-   "titulo": "Subasta a ciegas",
-   "texto": "Nuevo en Juegos: sale una caja y todos pujan en secreto 60 segundos. La puja más alta se la lleva y la abre; los demás no pagan nada. Al final se abren todas las pujas.",
-   "titulo_en": "Blind auction",
-   "texto_en": "New in Games: a box goes up and everyone bids in secret for 60 seconds. The highest bid takes it and opens it; everyone else pays nothing. At the end all bids are revealed.",
-   "img": "novedades/subasta.webp",
    "ir": "juegos"
   },
   {
