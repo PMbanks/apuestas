@@ -3,9 +3,12 @@
 .td{--tc:#252a33;--tc2:#2c323d;--tc3:#353c49;--rojo:#ef5b5b;max-width:1240px;margin:0 auto;padding:24px 32px 64px}
 .td .up{color:var(--win)}
 .td .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
-.td-pt{display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--rojo);animation:td-pulso 1.6s infinite}
+.td-pt{position:relative;display:inline-block;flex:none;width:8px;height:8px;border-radius:50%;background:var(--rojo)}
+/* 02-12 (lag): el aro en un pseudo con transform y opacity (antes box-shadow animado: repintado en cada fotograma) */
+.td-pt::after{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(239,91,91,.6);pointer-events:none;animation:tdAro 1.6s infinite}
+@keyframes tdAro{70%{transform:scale(3);opacity:0}100%{transform:none;opacity:0}}
 @keyframes td-pulso{0%{box-shadow:0 0 0 0 rgba(239,91,91,.6)}70%{box-shadow:0 0 0 8px rgba(239,91,91,0)}100%{box-shadow:0 0 0 0 rgba(239,91,91,0)}}
-html.sin-anim .td-pt{animation:none}
+html.sin-anim .td-pt::after{display:none}
 
 /* en vivo arriba */
 .td-vivos{display:grid;gap:10px;margin-bottom:30px}

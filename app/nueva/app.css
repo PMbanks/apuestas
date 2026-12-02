@@ -850,10 +850,14 @@ img.tl{border-radius:0;background:none;padding:0;object-fit:contain;filter:drop-
 .d-ver svg{width:15px;height:15px;fill:currentColor}
 
 /* primera tanda de ideas (PM, 30-10) */
-.claim{display:inline-flex;align-items:center;gap:8px;margin-right:18px;padding:7px 14px 7px 10px;border-radius:999px;background:var(--acc);color:#141008;font:700 12px var(--sans);animation:brilla 2.4s ease-in-out infinite}
+.claim{position:relative;display:inline-flex;align-items:center;gap:8px;margin-right:18px;padding:7px 14px 7px 10px;border-radius:999px;background:var(--acc);color:#141008;font:700 12px var(--sans)}
+/* 02-12 (lag): el brillo va en un pseudo que solo cambia opacity (antes box-shadow animado: repintado en cada fotograma) */
+.claim::after{content:"";position:absolute;inset:0;border-radius:inherit;box-shadow:0 0 0 6px rgba(242,193,78,.18);opacity:0;pointer-events:none;animation:claimBrilla 2.4s ease-in-out infinite}
+@keyframes claimBrilla{50%{opacity:1}}
+.claim.nada::after{display:none}
 .claim svg{width:16px;height:16px}
 @keyframes brilla{50%{box-shadow:0 0 0 6px rgba(242,193,78,.18)}}
-html.sin-anim .claim{animation:none}
+html.sin-anim .claim::after{display:none}
 @media (max-width:860px){.claim span{display:none}.claim{padding:7px;margin-right:8px}}
 .w-claim{display:flex;flex-wrap:wrap;gap:10px;margin-top:14px}
 .go-s{display:inline-flex;align-items:center;gap:8px;padding:9px 16px;border-radius:999px;background:var(--acc);color:#141008;font:700 13px var(--sans)}
@@ -1308,7 +1312,10 @@ html.sin-anim .ru-w.gira .ru-led,html.sin-anim .ru-w.celebra .ru-led,html.sin-an
 .bol .dly{margin-left:0}
 .bol-no{flex:none;margin-left:auto;font:500 11px var(--mono);letter-spacing:.14em;color:var(--dim)}
 .bol-live{position:absolute;top:44px;right:20px;z-index:1;display:inline-flex;align-items:center;gap:8px;padding:5px 12px;border:2px solid #ff6b78;border-radius:9px;background:rgba(224,100,111,.14);color:#ff8f98;font:800 12px var(--mono);letter-spacing:.2em;transform:rotate(-7deg)}
-.bol-live i{width:8px;height:8px;border-radius:50%;background:#ff4d5e;box-shadow:0 0 0 0 rgba(255,77,94,.6);animation:tkPulso 1.4s ease-out infinite}
+.bol-live i{position:relative;width:8px;height:8px;border-radius:50%;background:#ff4d5e}
+/* 02-12 (lag): el aro que crece va en un pseudo con transform y opacity (antes box-shadow animado) */
+.bol-live i::after{content:"";position:absolute;inset:0;border-radius:50%;background:rgba(255,77,94,.6);pointer-events:none;animation:tkAro 1.4s ease-out infinite}
+@keyframes tkAro{70%{transform:scale(3);opacity:0}100%{transform:none;opacity:0}}
 @keyframes tkPulso{70%{box-shadow:0 0 0 8px rgba(255,77,94,0)}100%{box-shadow:0 0 0 0 rgba(255,77,94,0)}}
 .bol-vs{display:grid;grid-template-columns:minmax(0,1fr) 100px minmax(0,1fr);align-items:center;margin:20px 0 2px;text-align:center}
 .bol-t{display:grid;justify-items:center;gap:9px;min-width:0}
@@ -1379,7 +1386,7 @@ html.sin-anim .ru-w.gira .ru-led,html.sin-anim .ru-w.celebra .ru-led,html.sin-an
   .bol-n{gap:18px}.bol-n b{font-size:18px}.bol-n .bol-co b{font-size:23px}
   .mb-rs2{grid-template-columns:1fr;gap:12px}
 }
-html.sin-anim .bol-live i{animation:none}html.sin-anim #view.entra .bol,html.sin-anim #view.entra .bor,html.sin-anim #view.entra .mb2-curva{animation:none}html.sin-anim .bol:hover,html.sin-anim .bor:hover{transform:none}
+html.sin-anim .bol-live i::after{display:none}html.sin-anim #view.entra .bol,html.sin-anim #view.entra .bor,html.sin-anim #view.entra .mb2-curva{animation:none}html.sin-anim .bol:hover,html.sin-anim .bor:hover{transform:none}
 @media (max-width:860px){.bol-live{top:34px;right:auto;left:50%;transform:translateX(-50%) rotate(-5deg)}}
 
 /* ===== en linea: el que mas lleva y +N, con la lista al pasar o tocar (PM, 30-10) ===== */
@@ -1679,7 +1686,7 @@ button.nvp-it:hover .nvp-im img{transform:scale(1.03)}
 .lvc{min-height:193px;align-content:space-between}
 .lvc-h{display:flex;align-items:center;gap:8px;min-width:0;font:500 11px var(--mono);color:var(--mute)}
 .lvc-h em{font-style:normal;font-weight:700;letter-spacing:.16em;color:#ff8f98}
-.lvc-dot{width:8px;height:8px;border-radius:50%;background:#ff4d5e;animation:tkPulso 1.4s ease-out infinite}
+.lvc-dot{width:8px;height:8px;border-radius:50%;background:#ff4d5e}
 .lvc-sp{width:14px;height:14px;object-fit:contain;margin-left:6px}
 .lvc-h img.tl{width:18px;height:18px;object-fit:contain}
 .lvc-lg{min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-transform:uppercase;letter-spacing:.06em}
@@ -1864,7 +1871,7 @@ html.sin-anim .eqp.abre{animation:none}
 .vy.gana{background:linear-gradient(165deg,rgba(43,212,125,.2),rgba(43,212,125,.04) 70%),#22252d}
 .vy.pierde{background:linear-gradient(165deg,rgba(224,100,111,.22),rgba(224,100,111,.04) 70%),#22252d}
 .vy-h{display:flex;align-items:center;gap:6px;min-width:0;font:500 10px var(--mono);color:var(--mute);white-space:nowrap}
-.vy-h i{flex:none;width:7px;height:7px;border-radius:50%;background:#ff4d5e;animation:tkPulso 1.4s ease-out infinite}
+.vy-h i{flex:none;width:7px;height:7px;border-radius:50%;background:#ff4d5e}
 .vy-h em{font-style:normal;font-weight:700;letter-spacing:.14em;color:#ff8f98}
 .vy-h span{min-width:0;overflow:hidden;text-overflow:ellipsis}
 .vy-eq{display:grid;grid-template-columns:22px minmax(0,1fr) auto auto;align-items:center;gap:8px;min-width:0}
@@ -2426,3 +2433,10 @@ html[data-moneda="vp"] .cn{background-image:url(../img/monedas/vp.png)}
   .rwx-i.listo .rwx-amt{font-size:19px}
 }
 html.sin-anim .rwx-bar i{transition:none}
+
+/* 02-12 (lag): Partidos pinta ~200 filas y el movil las recolocaba todas en cada repintado. Las filas que no se ven se saltan
+   (content-visibility). Solo las de alto fijo (68 px / 72 px / 88 px por CSS: el scroll no se mueve); la elegida (.on, su raya sale
+   por fuera) y las de amigos (.qn-hay, alto variable) se pintan como siempre.
+   Lo que sobresale un poco (brillo de la cuota en el boleto, marco del foco) sigue viendose con overflow-clip-margin; donde no existe
+   (Safari) no se usa nada de esto y va como antes */
+@supports (overflow-clip-margin:1px){.p-board .row.fc:not(.on):not(.qn-hay){content-visibility:auto;contain-intrinsic-size:auto 72px;overflow-clip-margin:28px}}

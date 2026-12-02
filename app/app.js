@@ -26,7 +26,9 @@ const N = (x) => { const v = Math.round(x || 0); return (v < 0 ? '−' : '') + S
 // 047: el bote cobra a todos y el saldo puede quedar por debajo de 0: en rojo
 const NS = (x) => (Math.round(x || 0) < 0 ? `<span class="neg-s">${N(x)}</span>` : N(x));
 const O = (x) => Number(x).toFixed(2).replace('.', document.documentElement.lang === 'en' ? '.' : ',');
-const fmt = (t, o) => new Intl.DateTimeFormat('es-ES', { timeZone: TZ, ...o }).format(new Date(t));
+// 02-12 (lag): un Intl.DateTimeFormat por formato, guardado. Antes se creaba uno nuevo en cada fecha y era un tercio de lo que tardaba Partidos en pintarse
+const FMTS = new Map();
+const fmt = (t, o) => { const k = o ? JSON.stringify(o) : ''; let f = FMTS.get(k); if (!f) FMTS.set(k, (f = new Intl.DateTimeFormat('es-ES', { timeZone: TZ, ...o }))); return f.format(new Date(t)) };
 const HM = (t) => fmt(t, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
 const DD = (t) => fmt(t, { day: 'numeric' });
 const WD = (t) => fmt(t, { weekday: 'short' }).replace('.', '').toUpperCase();
@@ -50,7 +52,11 @@ function nextMonday() {
 
 /* ---------- datos ---------- */
 const COLS = 'id,sport,league,league_name,league_logo,stage,tag,venue,home,away,home_logo,away_logo,starts_at,status,score,winner,odds_1,odds_x,odds_2,odds_src,bo,details';
-async function load() {
+// 02-12 (lag): partidos acabados de fuera de la ventana (de apuestas viejas): ya no cambian, se piden una vez
+const VIEJOS = new Map();
+let FIRMA = '';
+// pulso: viene del aviso en directo (otro jugador hizo algo). Si los datos son los mismos que la ultima vez, no se reconstruye nada y devuelve false
+async function load(pulso) {
   const from = new Date(Date.now() - 2 * DAY).toISOString(), to = new Date(Date.now() + 72 * DAY).toISOString();
   const [st, ms, ch, ex, wh, ti, , rm] = await Promise.all([
     db.rpc('get_state'),
@@ -65,15 +71,21 @@ async function load() {
   if (st.error) throw st.error;
   if (ms.error) throw ms.error;
   let rows = ms.data || [];
-  const have = new Set(rows.map((r) => r.id)), need = [...new Set(st.data.bets.map((b) => b.match))].filter((id) => !have.has(id));
+  const have = new Set(rows.map((r) => r.id)), need0 = [...new Set(st.data.bets.map((b) => b.match))].filter((id) => !have.has(id));
+  const need = need0.filter((id) => !VIEJOS.has(id)); rows = rows.concat(need0.filter((id) => VIEJOS.has(id)).map((id) => VIEJOS.get(id)));
   for (let i = 0; i < need.length; i += 150) {
     const r = await db.from('matches').select(COLS).in('id', need.slice(i, i + 150));
-    if (!r.error) rows = rows.concat(r.data);
+    if (!r.error) { rows = rows.concat(r.data); for (const x of r.data || []) if ((x.status === 'final' || x.status === 'canceled') && Date.parse(x.starts_at) < Date.now() - 14 * DAY) VIEJOS.set(x.id, x) }
   }
   WHEEL = wh.error ? null : wh.data || [];
   TIEMPO = ti.error ? null : ti.data || null; TIEMPO_AT = Date.now();
+  const sinHora = (o) => (o && typeof o === 'object' && !Array.isArray(o) && 'now' in o ? { ...o, now: 0 } : o);
+  const firma = JSON.stringify([sinHora(st.data), rows, ch.data, ex.error ? null : sinHora(ex.data), WHEEL, TIEMPO, PAGA, rm && !rm.error ? rm.data : null]);
+  if (pulso && firma === FIRMA) return false;
+  FIRMA = firma;
   build(st.data, rows, (ch.data || []).reverse(), ex.error ? null : { ...ex.data, retos: rm && !rm.error && rm.data && typeof rm.data === 'object' ? rm.data : null });
   avisos();
+  return true;
 }
 const LIGAS_FUERA = new Set(['eng.fa', 'usa.1', 'uefa.europa.conf', 'ned.1', 'bra.1', 'mex.1', 'por.1']);
 const LIGAS_FUERA_NOMBRE = /gamers ?club|betboom/i;                                   // PM, 01-11: fuera Gamers Club (CS2) y BetBoom (Valorant)
@@ -2115,7 +2127,17 @@ function updStake() {
 let tt;
 function toast(html) { const t = document.getElementById('toast'); t.innerHTML = html; if (window.GM_LANG) GM_LANG.traduce(t); t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2800) }
 const errMsg = (e) => esc((e && (e.message || e.error_description)) || 'Algo ha fallado').replace(/^.*?: /, (x) => (x.length < 30 ? '' : x));
-async function refresh() { try { await loadSeguro(); render() } catch (e) { if (sinAcceso(e)) return fueraDeLaApp(); toast(errMsg(e)) } }
+// 02-12 (lag): antes cada pulso, cada accion y cada modulo lanzaban su propia carga entera (9 peticiones y un repintado) y se pisaban.
+// Ahora va una a la vez; lo que se pide mientras tanto se junta en UNA carga mas, que empieza al acabar la que va (asi trae lo de despues
+// de tu accion). refresh({ pulso: true }) (aviso en directo de lo que hacen los demas) no repinta si no cambio nada.
+let REF_VA = null, REF_SIG = null, REF_SIG_PULSO = true;
+function refresh(o) {
+  const pulso = !!(o && o.pulso === true);
+  if (REF_VA) { REF_SIG_PULSO = REF_SIG_PULSO && pulso; if (!REF_SIG) REF_SIG = REF_VA.then(() => { const p = REF_SIG_PULSO; REF_SIG = null; REF_SIG_PULSO = true; return refresh({ pulso: p }) }); return REF_SIG }
+  REF_VA = refrescaYa(pulso).finally(() => { REF_VA = null });
+  return REF_VA;
+}
+async function refrescaYa(pulso) { try { const c = await loadSeguro(pulso); if (!pulso || c !== false) render() } catch (e) { if (sinAcceso(e)) return fueraDeLaApp(); toast(errMsg(e)) } }
 let busy = false;
 async function placeBet() {
   const m = S.sel && byId(S.sel.m); if (!m || !isOpen(m) || busy) return;
@@ -2318,7 +2340,13 @@ const onlineHtml = () => {
 const pintaOnline = () => document.querySelectorAll('[data-onl]').forEach((e) => { e.innerHTML = onlineHtml(); e.classList.toggle('abre', !!S.onl); if (window.GM_LANG) GM_LANG.traduce(e) });
 function live() {
   if (chan) return;
-  let to; const soon = () => { if (window.GM_JUEGOS && GM_JUEGOS.ocupado()) return; clearTimeout(to); to = setTimeout(refresh, 700) };
+  // 02-12 (lag): con alguien jugando (cada casilla de Minas, cada caja...) el pulso llegaba cada 2 o 3 s y cada uno era una carga entera y un
+  // repintado: el movil no paraba. Ahora como mucho una carga cada 5 s (la primera a los 0,7 s, como antes)
+  // y sin repintar si no cambio nada (con la app escondida sigue mirando, como antes: de ahi salen los avisos del navegador de partidos
+  // que sigues y apuestas). Lo que haces tu se recarga al momento como siempre.
+  let to = 0, ultPulso = 0;
+  const tira = () => { to = 0; if (REF_VA) { REF_VA.then(() => soon()); return } ultPulso = Date.now(); refresh({ pulso: true }) };
+  const soon = () => { if (window.GM_JUEGOS && GM_JUEGOS.ocupado()) return; if (to) return; to = setTimeout(tira, Math.max(700, ultPulso + 5000 - Date.now())) };
   chan = db.channel('vivo', { config: { presence: { key: String(ME) } } }).on('presence', { event: 'sync' }, () => { const ps = Object.values(chan.presenceState()).flat(); ONLINE = new Set(ps.map((x) => x.k)); ONT = {}; for (const x of ps) if (x.k && (!ONT[x.k] || (x.t && x.t < ONT[x.k]))) ONT[x.k] = x.t || Date.now(); MIRA = {}; for (const x of ps) if (x.v) MIRA[x.k] = x.v; pintaOnline(); if (S.scr === 'directo') render() }).on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'pulse' }, soon).on('postgres_changes', { event: 'INSERT', schema: 'public', table: 'chat' }, (pl) => { if (!(pl.new && pl.new.player)) soon() }).subscribe(async (st) => { if (st === 'SUBSCRIBED') try { MIRA_YO = undefined; avisaMira(); if (MIRA_YO === undefined || MIRA_YO === null) await chan.track({ k: MEK, v: null, t: ENTRADA }) } catch {} });
   // cuenta atras cada minuto y datos frescos cada 5, solo con la pantalla visible
   let ticks = 0;
@@ -2336,11 +2364,11 @@ function live() {
 }
 const haySesionGuardada = () => { try { return !!localStorage.getItem('apuestas-auth') } catch { return false } };
 const sesionMuerta = (e) => /refresh token|invalid grant|not found|revoked|already used|session_not_found/i.test(e?.message || '');
-async function loadSeguro() {
-  try { return await load() } catch (e) {
+async function loadSeguro(pulso) {
+  try { return await load(pulso) } catch (e) {
     if (!/JWT|session|entrar/i.test(e?.message || '')) throw e;
     const { error } = await db.auth.refreshSession(); if (error) throw error;
-    return await load();
+    return await load(pulso);
   }
 }
 async function start() {

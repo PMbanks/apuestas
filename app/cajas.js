@@ -220,10 +220,13 @@
     const fin = () => CJP.delete(id); p.then(fin, fin);
     return p;
   }
+  let BSEQ = 0; const BATU = new Map();   // 02-12: la ultima lectura pedida de cada batalla; una anterior que llegue tarde no la pisa
   async function cargaBat(id) {
+    const sale = ++BSEQ; BATU.set(id, sale);
     const b = await rpc('cs_battle', { p_id: id });
     await Promise.all([...new Set(b.cases)].map(cargaCaja));
     await asegura(b.drops.flatMap((d) => [d.inv.item, ...(d.inv.bonus ? ['orig', 'up', 'down'].map((k) => d.inv.bonus[k] && d.inv.bonus[k].item) : [])]));
+    if (BATU.get(id) !== sale) return D.bats.get(id) || b;
     D.bats.set(id, b);
     return b;
   }
@@ -1475,13 +1478,18 @@
     if (ctx.refresh) ctx.refresh();
     cargar(true);
   }
+  // 02-12 (PM: "tarda mucho en crear batalla"): antes, tras crear o unirse, la pantalla no cambiaba hasta tener TODO Cajas recargado (estado,
+  // drops, inventario...) mientras la app recargaba lo suyo a la vez: 1 a 3 s en el movil. Ahora se pide solo la batalla, se ensena, y lo
+  // demas se recarga detras
+  async function yaBat(id) { if (!D.bats.has(id)) pinta(); try { await cargaBat(id) } catch {} pinta() }
   async function unir(id, seat) {
     const r = await hazlo(() => rpc('cs_battle_join', { p_id: id, p_seat: seat }));
     if (!r) return;
     S.tab = 'batallas'; S.bat = id; S.nueva = null;
     avisa(r.done ? 'Batalla llena: se abren las cajas' : 'Estás dentro');
-    if (ctx.refresh) ctx.refresh();
     arriba();
+    await yaBat(id);
+    if (ctx.refresh) ctx.refresh();
     await cargar(true);
   }
   // los filtros del inventario vuelven a enseñar las primeras
@@ -1566,8 +1574,9 @@
         const r = await hazlo(() => rpc('cs_battle_create', loca(nv) ? { p_mode: nv.mode, p_cases: nv.cases, p_regla: 'crazy' } : { p_mode: nv.mode, p_cases: nv.cases }));
         if (!r) return;
         S.nueva = null; S.bat = r.id; avisa('Batalla creada: falta que se unan');
-        if (ctx.refresh) ctx.refresh();
         arriba();
+        await yaBat(r.id);
+        if (ctx.refresh) ctx.refresh();
         return cargar(true);
       }
       case 'unir': { const [id, s] = v.split('|'); return unir(+id, s === '' ? null : +s) }
