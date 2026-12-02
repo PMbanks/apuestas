@@ -8,11 +8,11 @@
 'use strict';
 (function () {
   // PM 03-11: fuera plinko; vuelve la ruleta, ahora compartida (ruleta.js), y llegan Minas (minas.js) y la carrera de caballos (carrera.js), db/073
-  const JUEGOS = [['moneda', 'Cara o cruz'], ['crash', 'Crash'], ['ruleta', 'Ruleta'], ['blackjack', 'Blackjack'], ['minas', 'Minas'], ['carrera', 'Caballos'], ['subasta', 'Subasta']];
+  const JUEGOS = [['moneda', 'Cara o cruz'], ['crash', 'Crash'], ['ruleta', 'Ruleta'], ['blackjack', 'Blackjack'], ['minas', 'Minas'], ['carrera', 'Caballos'], ['subasta', 'Subasta'], ['dudo', 'Dudo']];   // Dudo: dados mentirosos con amigos (dudo.js, db/088)
   const CON_RANKING = ['moneda', 'crash', 'ruleta', 'blackjack', 'minas', 'carrera'];       // juegos con ranking (db/017b, db/073)
-  const FN = { moneda: 'moneda_estado', crash: 'crash_estado', ruleta: null, blackjack: null, minas: null, carrera: null, subasta: null };
+  const FN = { moneda: 'moneda_estado', crash: 'crash_estado', ruleta: null, blackjack: null, minas: null, carrera: null, subasta: null, dudo: null };
   // los juegos que se pintan solos en su hueco (como la mesa de blackjack): su modulo y su objeto global
-  const MOD = { ruleta: 'GM_RULETA', minas: 'GM_MINAS', carrera: 'GM_CARRERA', subasta: 'GM_SUBASTA' };   // subasta.js: Subasta a ciegas (db/089)
+  const MOD = { ruleta: 'GM_RULETA', minas: 'GM_MINAS', carrera: 'GM_CARRERA', subasta: 'GM_SUBASTA', dudo: 'GM_DUDO' };   // subasta.js: Subasta a ciegas (db/089)
   const mod = (j) => (MOD[j] && window[MOD[j]]) || null;
   const SUIT = ['♠', '♥', '♦', '♣'], RANK = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 
@@ -24,7 +24,7 @@
     mo: { vistos: parseInt(lee('jg-mo-visto'), 10) || null, lado: 'cara', msg: '' },
     cr: { ultima: null, sel: null, abre: [] },
   };
-  const D = { moneda: null, crash: null, ruleta: null, blackjack: null, minas: null, carrera: null, subasta: null, res: null };
+  const D = { moneda: null, crash: null, ruleta: null, blackjack: null, minas: null, carrera: null, subasta: null, dudo: null, res: null };
   const T = { off: 0 };
   let ultima = 0, cargaId = 0, pend = false, refs = {}, sigs = {};
   let tCarga = 0, crRaf = 0, crPoll = 0;

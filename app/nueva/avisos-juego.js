@@ -11,7 +11,7 @@
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const en = () => g(() => GM_LANG.get() === 'en', false);
   const N = (x) => { const v = Math.round(x || 0); return String(Math.abs(v)).replace(/\B(?=(\d{3})+(?!\d))/g, en() ? ',' : '.') };
-  const JUEGOS = { crash: ['Crash', 'Crash'], ruleta: ['Ruleta', 'Roulette'], minas: ['Minas', 'Mines'], carrera: ['Caballos', 'Horse race'], blackjack: ['Blackjack', 'Blackjack'], moneda: ['Cara o cruz', 'Coin flip'], subasta: ['Subasta', 'Auction'] };
+  const JUEGOS = { crash: ['Crash', 'Crash'], ruleta: ['Ruleta', 'Roulette'], minas: ['Minas', 'Mines'], carrera: ['Caballos', 'Horse race'], blackjack: ['Blackjack', 'Blackjack'], moneda: ['Cara o cruz', 'Coin flip'], subasta: ['Subasta', 'Auction'], dudo: ['Dudo', "Liar's Dice"], dudo_ya: ['Dudo', "Liar's Dice"] };
   const MAX = 3, VIDA = 4000, ESPERA = 60000;
   const vistos = new Map();                       // "jugador|juego" -> hora del ultimo aviso
   let host = null, canal = null, yo = null;
@@ -47,12 +47,14 @@
     el.type = 'button'; el.className = 'avj-t'; el.dataset.notr = '1';
     const cara = g(() => String(av(f.id, 'sm')).replace(/ data-prof="[^"]*"/, ''), '');
     // Subasta a ciegas (db/089): la fila llega al ABRIR la subasta, para que los demas entren a pujar
-    const que = r.juego === 'subasta' ? `${en() ? 'started an' : 'ha abierto una'} <b>${en() ? 'auction' : 'subasta'}</b>` : `${en() ? 'is playing' : 'está jugando'} <b>${esc(nom)}</b>`;
+    // Dudo (db/088): 'dudo' = abre una mesa (para unirse), 'dudo_ya' = la mesa empieza (para mirar)
+    const que = r.juego === 'dudo' ? `${en() ? 'opened a' : 'abre una'} <b>${en() ? "Liar's Dice table" : 'mesa de Dudo'}</b>` : r.juego === 'dudo_ya' ? `${en() ? 'starts a' : 'empieza una'} <b>${en() ? "Liar's Dice table" : 'mesa de Dudo'}</b>` : r.juego === 'subasta' ? `${en() ? 'started an' : 'ha abierto una'} <b>${en() ? 'auction' : 'subasta'}</b>` : `${en() ? 'is playing' : 'está jugando'} <b>${esc(nom)}</b>`;
     el.innerHTML = `${cara}<span class="avj-x"><b>${esc(f.n)}</b> ${que}${r.stake > 0 ? ` <i>·</i> <b class="num">${N(r.stake)}</b><span class="cn"></span>` : ''}</span>`;
     // Minas es de uno solo: tocar el aviso abre la vista para mirar su partida en directo (espectar.js); el resto lleva al juego
     const ver = r.juego === 'minas' && !!window.GM_ESPECTAR;
     if (ver) el.insertAdjacentHTML('beforeend', `<span class="avj-ver">${en() ? 'Watch' : 'Ver'}</span>`);
-    el.addEventListener('click', () => { quita(el); if (ver) GM_ESPECTAR.abre(f.id); else ir(r.juego) });
+    else if (r.juego === 'dudo' || r.juego === 'dudo_ya') el.insertAdjacentHTML('beforeend', `<span class="avj-ver">${r.juego === 'dudo' ? (en() ? 'Join' : 'Unirse') : (en() ? 'Watch' : 'Ver')}</span>`);
+    el.addEventListener('click', () => { quita(el); if (ver) GM_ESPECTAR.abre(f.id); else if (r.juego === 'dudo' || r.juego === 'dudo_ya') { ir('dudo'); if (window.GM_DUDO) setTimeout(() => GM_DUDO.sala(), 400) } else ir(r.juego) });
     h.appendChild(el);
     while (h.querySelectorAll('.avj-t:not(.fuera)').length > MAX) { const v = h.querySelector('.avj-t:not(.fuera)'); v.classList.add('fuera'); quita(v) }
     void el.offsetWidth; el.classList.add('on');

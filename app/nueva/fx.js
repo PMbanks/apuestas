@@ -195,6 +195,29 @@ const SON = {
     tono(t + x + 0.01, 'sine', 230, 130, 0.14, 0.4, { ataque: 0.001 });
     tono(t + x + 0.1, 'triangle', 1980, 1900, 0.06, 0.06, { ataque: 0.002 });
   },
+  /* Dudo (db/088): dados agitados dentro de un cubilete de cuero: golpecitos de hueso contra la pared, cada vez mas juntos */
+  dados(t) {
+    let x = 0;
+    for (let i = 0; i < 16; i++) {
+      const j = 1 + (Math.random() - 0.5) * 0.3, v = 0.22 + Math.random() * 0.18;
+      soplo(t + x, 0.025, v, 'bandpass', 2600 * j, 1800 * j, 4, { ataque: 0.0008 });
+      tono(t + x, 'triangle', 1500 * j, 1100 * j, 0.02, v * 0.35, { ataque: 0.0008 });
+      x += 0.035 + Math.random() * 0.045;
+    }
+    soplo(t, x, 0.12, 'lowpass', 700, 400, 0.8, { ataque: 0.05 });
+  },
+  /* el cubilete cae boca abajo sobre la mesa: golpe sordo de cuero y madera */
+  cubilete(t) {
+    tono(t, 'sine', 130, 55, 0.22, 0.75, { ataque: 0.002 });
+    soplo(t, 0.09, 0.5, 'lowpass', 1200, 250, 0.9, { ataque: 0.001 });
+    soplo(t + 0.012, 0.03, 0.22, 'bandpass', 2400, 1800, 3, { ataque: 0.0008 });
+  },
+  /* ¡Dudo!: golpe en la mesa y un acorde tenso que baja */
+  dudo(t) {
+    tono(t, 'sine', 95, 38, 0.5, 0.95, { ataque: 0.002 });
+    soplo(t, 0.35, 0.7, 'lowpass', 2600, 90, 0.9, { ataque: 0.002 });
+    [55, 58, 61].forEach((n, i) => tono(t + 0.04, 'sawtooth', nota(n), nota(n) * 0.94, 0.9, 0.09 - i * 0.015, { filtro: 'lowpass', fq: 1400, ataque: 0.01 }));
+  },
   /* monedas que caen (acompana a gana) */
   monedas(t) {
     for (let i = 0; i < 9; i++) {
@@ -207,7 +230,7 @@ const SON = {
 
 /* limite de frecuencia por sonido (ms) para que llamadas rapidas no saturen */
 const MIN_MS = { tick: 40, casilla: 60, gema: 90, bola: 150, giro: 200, publico: 600, campana: 300, explosion: 250, gana: 300, pierde: 300,
-  ficha: 60, lanza: 300, traste: 45, bolaCae: 400, monedas: 300 };
+  ficha: 60, lanza: 300, traste: 45, bolaCae: 400, monedas: 300, dados: 500, cubilete: 90, dudo: 400 };
 
 /* la bola rodando por la pista: ruido filtrado que suena mas fuerte y mas agudo cuanto mas corre. rueda() da { vel(0..1), para() } */
 function rueda() {

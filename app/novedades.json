@@ -2,6 +2,17 @@
  "_como": "Novedades de la app (boton Novedades de arriba y pantalla Novedades). Para anadir una, copia una entrada arriba del todo con un id nuevo. fecha AAAA-MM-DD y hora HH:MM (hora de Madrid). img: ruta dentro de app/img (por ejemplo novedades/cajas.webp o lujo/rolex-daytona.webp) o una URL entera; puede ser una lista de hasta 3 para un montaje (el panel usa la primera). ir (opcional): partidos, apuestas, colegas, liga, cajas, chat, monedero, juegos, directo, recompensas. Opcional: titulo_en y texto_en para el ingles. Titulo de pocas palabras y texto de una linea.",
  "entradas": [
   {
+   "id": "dudo-0212",
+   "fecha": "2026-12-02",
+   "hora": "01:29",
+   "titulo": "Dudo: dados mentirosos",
+   "texto": "Juego nuevo en Juegos: abre una mesa de 2 a 6, todos ponen lo mismo y cada uno tiene 5 dados escondidos. Sube la puja o di ¡Dudo! y se levantan los cubiletes. El último con dados se lleva el bote.",
+   "titulo_en": "Liar's Dice",
+   "texto_en": "New in Games: open a table for 2 to 6, everyone pays the same and gets 5 hidden dice. Raise the bid or call Liar! and the cups come up. The last one with dice takes the pot.",
+   "img": "novedades/dudo.webp",
+   "ir": "juegos"
+  },
+  {
    "id": "subasta-0212",
    "fecha": "2026-12-02",
    "hora": "01:25",

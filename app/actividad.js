@@ -44,11 +44,12 @@
     ruleta: { scr: 'juegos', tab: 'ruleta', grp: 'juegos', t: 'en la ruleta', e: 'on the roulette' },
     minas: { scr: 'juegos', tab: 'minas', grp: 'juegos', t: 'jugando a las minas', e: 'playing mines' },
     carrera: { scr: 'juegos', tab: 'carrera', grp: 'juegos', t: 'en la carrera de caballos', e: 'at the horse race' },
+    dudo: { scr: 'juegos', tab: 'dudo', grp: 'juegos', t: 'jugando al Dudo', e: "playing Liar's Dice" },
     subasta: { scr: 'juegos', tab: 'subasta', grp: 'juegos', t: 'en la subasta a ciegas', e: 'at the blind auction' },
   };
   // botones que cuentan como "jugar" (ninguno es ver ni cambiar la cantidad)
   const JG = { retar: 'moneda', aceptar: 'moneda', crGo: 'crash' };
-  const JX = { rl: 'ruleta', mn: 'minas', cb: 'carrera' };                 // ruleta.js, minas.js y carrera.js (db/073)
+  const JX = { rl: 'ruleta', mn: 'minas', cb: 'carrera', dd: 'dudo' };                 // ruleta.js, minas.js y carrera.js (db/073)
   const BJ = { sit: 1, apostar: 1, otra: 1, pedir: 1, plantar: 1, doblar: 1 };
   const CJ = { abrir: 'cajas', abrirMia: 'cajas', auto: 'cajas', crear: 'batalla', unir: 'batalla' };
 
@@ -249,13 +250,13 @@
     const ir = t.closest('[data-avt-ir]');
     if (ir) { const q = ir.dataset.avtIr, a = ir.closest('.avt-a'); setTimeout(() => iraTab(q), 0); if (a) cierra(a); return }   // la navegacion la hace app.js con el data-scr
     // lo que cuenta como jugar o abrir cajas
-    const b = t.closest('[data-jg],[data-bjm],[data-cj],[data-rl],[data-mn="go"],[data-mn="abrir"],[data-cb],[data-sb="pujar"],[data-sb="crear"]'); if (!b || b.disabled) return;
+    const b = t.closest('[data-jg],[data-bjm],[data-cj],[data-rl],[data-mn="go"],[data-mn="abrir"],[data-cb],[data-dd="crear"],[data-dd="unir"],[data-dd="pujar"],[data-dd="dudo"],[data-sb="pujar"],[data-sb="crear"]'); if (!b || b.disabled) return;
     let q = '';
     if (b.dataset.jg) q = JG[b.dataset.jg] || '';
     else if (b.dataset.bjm) q = BJ[b.dataset.bjm] ? 'blackjack' : '';
     else if (b.dataset.cj) q = CJ[b.dataset.cj] || '';
     else if (b.dataset.sb) q = 'subasta';   // subasta.js (db/089)
-    else q = b.dataset.rl != null ? JX.rl : b.dataset.mn != null ? JX.mn : b.dataset.cb != null ? JX.cb : '';
+    else q = b.dataset.rl != null ? JX.rl : b.dataset.mn != null ? JX.mn : b.dataset.cb != null ? JX.cb : b.dataset.dd != null ? JX.dd : '';
     if (q) haceAlgo(q);
   }, true);
   // una caja abierta de verdad (tambien las del giro automatico, que no pasan por un clic cada vez)
