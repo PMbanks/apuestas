@@ -449,7 +449,7 @@
     if (S.ocupa || S.rev) return;
     if (a === 'otro') { S.quedo = null; pinta(); try { el.scrollIntoView({ block: 'start', behavior: 'smooth' }) } catch {} return }
     if (a === 'vender') { vender([+v]); return }
-    if (a === 'vendertodo') { vender(String(v || '').split(',').map(Number).filter(Boolean)); return }
+    if (a === 'vendertodo') { vender(String(v || '').split(',').map(Number).filter(Boolean).slice(0, 60)); return }   // la base vende hasta 60 de una vez
     if (a === 'crear') { if (await llama('ct_crear', { p_tema: S.tema })) suena('campana'); return }
     if (!r) return;
     if (a === 'sentar') { await llama('ct_sentar', { p_id: r.id }); return }
