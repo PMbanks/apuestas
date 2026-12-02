@@ -448,7 +448,9 @@ declare me uuid := jg_yo(); o record; tot int := 0; n int := 0;
 begin
   if not is_player() then raise exception 'Tienes que entrar primero'; end if;
   if p_ids is null or cardinality(p_ids) = 0 or cardinality(p_ids) > 60 then raise exception 'Elige qué vender'; end if;
-  perform pg_advisory_xact_lock(hashtext(me::text));
+  -- sin el candado del jugador (pg_advisory de jg_cobrar): vender solo abona, y el UPDATE condicional ya bloquea cada fila (dos ventas a
+  -- la vez de lo mismo: la segunda espera y ya no la ve en 'garaje'). Con el candado, ct_estado de abajo cogia la fila de la subasta viva
+  -- despues del candado del jugador, al reves que ct_pujar (fila y luego jg_cobrar): abrazo mortal si vendes mientras pujas en otra pestana.
   for o in update ct_objetos set estado = 'vendido', vendido = jg_ahora()
              where id = any (p_ids) and dueno = me and estado = 'garaje' returning id, ronda, nombre, precio loop
     insert into ledger(player, amount, kind, note) values (me, o.precio, 'container_venta', 'Venta: ' || o.nombre || ' (container #' || o.ronda || ')');

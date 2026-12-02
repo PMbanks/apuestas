@@ -22,10 +22,9 @@ PM 02-12: cambiar la Subasta a ciegas (publicada v20261202012728, db/089 cargada
 - Novedad 'containers-0212' (sustituye a 'subasta-0212') + app/img/novedades/containers.webp.
 
 ## Falta
-1. Codex: la pieza fallo por el limite de uso (la hice yo: aviso "te han superado" y el numero que sube). FALTA la revision. Prompt:
-   D:/eddwi/claude/sandbox/codex-encargos/subasta-containers-revision.md. Desde el worktree:
-   codex exec --sandbox read-only -m gpt-6.2-sol -c model_reasoning_effort="high" "$(cat <prompt>)" < /dev/null   (el < /dev/null hace falta)
-   Arreglar lo real; volver a pasar corre91.mjs y e2e-ct.cjs (W/H/GMLANG).
+1. HECHO 02-12: revision de Codex (codex-encargos/subasta-ct-A.log base, subasta-ct-B.log cliente). Arreglado: ct_vender sin el candado
+   del jugador (abrazo mortal con ct_pujar si el mismo vende y puja a la vez) y vender con respuesta descartada marca lo vendido.
+   No real: "un excluido puede pujar" (is_player() ya los corta). corre91.mjs PRUEBA SUPERADA y e2e-ct.cjs es/en 390/1440 bien.
 2. Cargar en Supabase db/091_containers.sql ENTERO y luego db/091_prueba.sql (fichero inyectado + monaco, como siempre).
 3. Publicar: git rebase origin/main; copiar nueva -> app (sed ../img/ -> img/); hora de la Novedad
    (python D:/eddwi/claude/sandbox/apuestas-subasta/novedad-ct.py HH:MM); versiona (D:/eddwi/claude/sandbox/apuestas-subasta/versiona-wt.sh);
