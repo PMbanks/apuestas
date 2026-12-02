@@ -42,7 +42,7 @@ end $f$;
 
 do $$
 declare j uuid[]; a uuid; b uuid; c uuid; d uuid; caja text; precio int; res jsonb; e jsonb; r sb_rondas; rid bigint; pa int; pb int; pc int;
-  b0 int; c0 int; a0 int; d0 int; n int; t text; leer boolean; it cs_items; inv cs_inv; resumen text := ''; ev jsonb; st record; k int; inv0 bigint;
+  b0 int; c0 int; a0 int; d0 int; n int; t text; leer boolean; it cs_items; inv cs_inv; resumen text := ''; ev jsonb; st record; mw record; k int; inv0 bigint;
 begin
   -- 0. lo que hace falta y nada abierto
   if to_regclass('public.sb_rondas') is null then raise exception 'FALLO: falta cargar 089_subasta.sql'; end if;
@@ -151,6 +151,7 @@ begin
   resumen := resumen || 'Si al cerrar el de arriba ya no tiene el dinero, no paga (sale sin saldo) y gana la siguiente puja. ';
 
   -- 6. sin pujas: desierta
+  perform pg_temp.saldo(a, 2000000); perform pg_temp.saldo(b, 2000000);      -- la caja al azar puede ser de lujo y cara
   perform pg_temp.yo(c); res := sb_crear(null); rid := (res->'ronda'->>'id')::bigint; select * into r from sb_rondas where id = rid;
   if (select cat from cs_cases where id = r.caja) = 'cosmeticos' then raise exception 'FALLO: ha salido una caja de Cosmeticos'; end if;
   perform pg_temp.yo(a); perform sb_entrar(rid); perform sb_pujar(rid, r.reserva); perform sb_retirar(rid);
@@ -168,7 +169,6 @@ begin
 
   -- 7. muchas subastas de la misma caja: lo que sale es lo de cs_tirada (las probabilidades de las cajas)
   perform pg_temp.saldo(a, 1000000);
-  ev := cs_giro_ajuste_c(caja);
   create temp table sale_089 (v int, item text) on commit drop;
   for k in 1..300 loop
     perform pg_temp.yo(a); res := sb_crear(caja); rid := (res->'ronda'->>'id')::bigint;
@@ -177,14 +177,20 @@ begin
     perform sb_cerrar(rid);
     insert into sale_089 select i.value, i.item_id from sb_rondas s join cs_inv i on i.id = s.inv_id where s.id = rid and s.ganador = a;
   end loop;
-  select count(*) as n, avg(v)::numeric as m, coalesce(stddev_samp(v), 0)::numeric as sd into st from sale_089;
+  select count(*) as n, avg(v)::numeric as m into st from sale_089;
   if st.n <> 300 then raise exception 'FALLO: de 300 subastas solo % abren la caja', st.n; end if;
   if exists (select 1 from sale_089 s where not exists (select 1 from cs_case_items ci where ci.case_id = caja and ci.item_id = s.item)) then raise exception 'FALLO: sale algo que no es de la caja'; end if;
-  if abs(st.m - (ev->>'nuevo')::numeric) > 4 * st.sd / sqrt(st.n) + 1 then
-    raise exception 'FALLO: de media sale % y la caja devuelve % (cs_tirada)', round(st.m, 1), round((ev->>'nuevo')::numeric, 1);
+  -- y 300 aperturas directas con cs_tirada (la de cs_open): las dos muestras tienen que ser la misma (Mann-Whitney, |z| < 4)
+  create temp table tira_089 on commit drop as select (cs_tirada(caja)).o_value as v from generate_series(1, 300);
+  select (sum(rk) filter (where de = 's') - 300 * 301 / 2.0 - 300 * 300 / 2.0) / sqrt(300 * 300 * 601 / 12.0) as z,
+         avg(v) filter (where de = 't') as mt
+    into mw from (select de, v, rank() over (order by v) + (count(*) over (partition by v) - 1) / 2.0 as rk
+                  from (select 's' as de, v from sale_089 union all select 't', v from tira_089) u) x;
+  if abs(mw.z) > 4 then
+    raise exception 'FALLO: lo que sale en las subastas no se parece a cs_tirada (z = %, medias % y %)', round(mw.z, 2), round(st.m, 1), round(mw.mt, 1);
   end if;
-  resumen := resumen || format('300 subastas de %s (%s en tienda, salida %s): sale de media %s y la caja devuelve %s con cs_tirada (dentro de 4 sigmas).',
-    (select name from cs_cases where id = caja), precio, sb_reserva(caja), round(st.m, 1), round((ev->>'nuevo')::numeric, 1));
+  resumen := resumen || format('300 subastas de %s (%s en tienda, salida %s) contra 300 aperturas con cs_tirada: la misma distribucion (z = %s; medias %s y %s; lo que devuelve la caja de media: %s).',
+    (select name from cs_cases where id = caja), precio, sb_reserva(caja), round(mw.z, 2), round(st.m, 1), round(mw.mt, 1), round((cs_giro_ajuste_c(caja)->>'nuevo')::numeric, 1));
 
   raise exception 'PRUEBA SUPERADA (no se ha guardado nada). %', resumen;
 end $$;

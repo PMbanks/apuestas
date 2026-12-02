@@ -98,21 +98,33 @@ $$;
 -- ---------- cerrar (si toca): cobra al ganador una vez y abre su caja ----------
 create or replace function sb_cerrar(p_id bigint) returns void
 language plpgsql security definer set search_path = public as $$
-declare r sb_rondas; b record; bal int; gana_p uuid; gana_c int; g record; iid bigint; nombre text; n_dentro int; n_pujan int;
+declare r sb_rondas; b record; bal int; gana_p uuid; gana_c int; g record; iid bigint; nombre text; n_dentro int; n_pujan int; uno boolean := false;
 begin
   select * into r from sb_rondas where id = p_id for update;
   if not found or r.estado <> 'pujas' then return; end if;
   if jg_ahora() < r.cierra then
     -- antes de hora solo si en la mesa hay al menos 2 y todos han pujado
-    select count(*) into n_dentro from sb_dentro where ronda = p_id;
-    select count(*) into n_pujan from sb_dentro d where d.ronda = p_id and exists (select 1 from sb_pujas p where p.ronda = p_id and p.player = d.player);
+    select count(*) into n_dentro from sb_dentro d where d.ronda = p_id and not gm_oculto(d.player);
+    select count(*) into n_pujan from sb_dentro d where d.ronda = p_id and not gm_oculto(d.player)
+      and exists (select 1 from sb_pujas p where p.ronda = p_id and p.player = d.player);
     if n_dentro < 2 or n_pujan < n_dentro then return; end if;
   end if;
-  -- de la mas alta a la mas baja; empate: la que llego antes
+  -- de la mas alta a la mas baja; empate: la que llego antes. Primero se mira el saldo sin candado (los que no llegan quedan fuera
+  -- sin tocar a nadie); al que llega se le pone el MISMO candado que todo lo que gasta (jg_cobrar, cs_open...) y se vuelve a mirar.
+  -- Nunca se espera por un segundo candado de jugador teniendo ya otro (si el primero fallo justo entre medias, el siguiente solo se
+  -- intenta sin esperar; si esta ocupado, no se cierra ahora y se vuelve a intentar en la siguiente mirada): sin interbloqueos.
+  update sb_pujas set sin_saldo = false where ronda = p_id and sin_saldo;      -- por si un intento anterior no llego a cerrar
   for b in select p.player, p.cantidad from sb_pujas p where p.ronda = p_id order by p.cantidad desc, p.creada, p.player loop
-    perform pg_advisory_xact_lock(hashtext(b.player::text));    -- el mismo candado que todo lo que gasta: nadie gasta a la vez
     select coalesce(sum(amount), 0) into bal from ledger where player = b.player;
-    if b.cantidad <= bal and not gm_oculto(b.player) then gana_p := b.player; gana_c := b.cantidad; exit; end if;
+    if b.cantidad > bal or gm_oculto(b.player) then
+      update sb_pujas set sin_saldo = true where ronda = p_id and player = b.player;
+      continue;
+    end if;
+    if not uno then perform pg_advisory_xact_lock(hashtext(b.player::text)); uno := true;
+    elsif not pg_try_advisory_xact_lock(hashtext(b.player::text)) then return;
+    end if;
+    select coalesce(sum(amount), 0) into bal from ledger where player = b.player;
+    if b.cantidad <= bal then gana_p := b.player; gana_c := b.cantidad; exit; end if;
     update sb_pujas set sin_saldo = true where ronda = p_id and player = b.player;
   end loop;
   if gana_p is null then
@@ -137,12 +149,12 @@ language sql stable security definer set search_path = public as $$
       'estado', r.estado, 'cerrada', r.cerrada,
       'dentro', (select coalesce(jsonb_agg(jsonb_build_object('player', d.player,
                    'pujo', exists (select 1 from sb_pujas p where p.ronda = r.id and p.player = d.player)) order by d.entro, d.player), '[]'::jsonb)
-                 from sb_dentro d where d.ronda = r.id),
+                 from sb_dentro d where d.ronda = r.id and not gm_oculto(d.player)),
       'mia', (select jsonb_build_object('cantidad', p.cantidad, 'creada', p.creada) from sb_pujas p where p.ronda = r.id and p.player = me))
     || case when r.estado = 'pujas' then '{}'::jsonb else jsonb_build_object(
       'ganador', r.ganador, 'pago', r.pago,
       'pujas', (select coalesce(jsonb_agg(jsonb_build_object('player', p.player, 'cantidad', p.cantidad, 'creada', p.creada, 'sin_saldo', p.sin_saldo)
-                  order by p.cantidad desc, p.creada, p.player), '[]'::jsonb) from sb_pujas p where p.ronda = r.id),
+                  order by p.cantidad desc, p.creada, p.player), '[]'::jsonb) from sb_pujas p where p.ronda = r.id and not gm_oculto(p.player)),
       'item', (select cs_inv_j(i) from cs_inv i where i.id = r.inv_id)) end
   from cs_cases c where c.id = r.caja
 $$;
@@ -159,7 +171,8 @@ begin
   return jsonb_build_object('now', jg_ahora(), 'ventana', cs_ajuste_n('subasta_segundos', 60)::int, 'saldo', jg_saldo(me),
     'ronda', case when r.id is null then null else sb_ronda_j(r, me) end,
     'historial', (select coalesce(jsonb_agg(sb_ronda_j(h, me) order by h.id desc), '[]'::jsonb) from sb_rondas h
-                   where h.id in (select x.id from sb_rondas x where x.estado <> 'pujas' and x.id <> coalesce(r.id, 0) order by x.id desc limit 8)));
+                   where h.id in (select x.id from sb_rondas x where x.estado <> 'pujas' and x.id <> coalesce(r.id, 0)
+                                    and not gm_oculto(x.creador) and not gm_oculto(x.ganador) order by x.id desc limit 8)));
 end $$;
 
 -- ---------- abrir una subasta ----------

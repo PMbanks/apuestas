@@ -12,7 +12,7 @@
   const t = dic({
     'Subasta a ciegas': 'Blind auction', 'Pujas secretas': 'Sealed bids', 'Abre una subasta': 'Start an auction', 'Abrir subasta': 'Start auction',
     'Abriendo…': 'Starting…', 'Sorpresa': 'Surprise', 'Una caja al azar': 'A random box', 'En tienda': 'In shop', 'Salida': 'Starting bid',
-    'Caja en subasta': 'Box up for auction', 'segundos': 'seconds', 'En la mesa': 'At the table', 'ha pujado': 'has bid', 'pensando': 'thinking',
+    'Caja en subasta': 'Box up for auction', 'segundos': 'seconds', 'En la mesa': 'At the table', 'ha pujado': 'has bid', 'has pujado': 'have bid', 'pensando': 'thinking',
     'Pujar en secreto': 'Place sealed bid', 'Cambiar puja': 'Change bid', 'Tu puja secreta': 'Your sealed bid', 'Retirar puja': 'Withdraw bid',
     'Salir de la mesa': 'Leave the table', 'Sentarme en la mesa': 'Take a seat', 'Nadie más la ve hasta el final': 'Nobody else sees it until the end',
     'Pon una cantidad': 'Enter an amount', 'Pujando…': 'Bidding…', 'Más que en la tienda. Toca otra vez': 'More than the shop price. Tap again',
@@ -20,13 +20,14 @@
     'sobre cerrado': 'sealed', 'sin saldo': 'no funds', 'Nadie ha pujado': 'Nobody bid', 'La caja vuelve a su sitio': 'The box goes back on the shelf',
     'Ninguna puja válida': 'No valid bid', 'Abriendo la caja': 'Opening the box',
     'se lleva': 'takes', 'Pagó': 'Paid', 'Vale': 'Worth', 'Ya está en tu inventario': 'It is already in your inventory', 'Últimas subastas': 'Latest auctions',
-    'Todavía no ha habido ninguna': 'There have not been any yet', 'desierta': 'no bids', 'por': 'for', 'Última subasta': 'Last auction',
+    'Todavía no ha habido ninguna': 'There have not been any yet', 'desierta': 'no bids', 'sin pujas válidas': 'no valid bids', 'por': 'for', 'Última subasta': 'Last auction',
     'Preparando la subasta…': 'Getting the auction ready…', 'Abrir otra': 'Start another', 'Todo': 'All', 'Lujo': 'Luxury', 'Cargando cajas…': 'Loading boxes…',
     'Todos pujan en secreto 60 segundos. La puja más alta se lleva la caja y la abre; los demás no pagan nada.': 'Everyone bids in secret for 60 seconds. The highest bid takes the box and opens it; everyone else pays nothing.',
     'Empate: gana quien pujó antes. La salida la pone la casa: lo que vale de media la caja.': 'Tie: the earliest bid wins. The house sets the starting bid: what the box is worth on average.',
     'Puedes cambiarla o retirarla hasta el final.': 'You can change or withdraw it until the end.', 'Mirando': 'Watching',
     'Hay una subasta en marcha': 'An auction is live', 'Pujar': 'Bid', 'de': 'of', 'han pujado': 'have bid', 'Sale ganando': 'Comes out ahead', 'Sale perdiendo': 'Comes out behind', 'Queda igual': 'Breaks even',
-    'Tu puja': 'Your bid', 'Te la llevas tú': 'You take it', '¡Es tuya!': 'It is yours!', 'Adjudicada a': 'Sold to', 'La puja mínima es': 'The minimum bid is', 'La puja máxima es': 'The maximum bid is', 'No tienes saldo suficiente: te quedan': 'Not enough balance: you have', 'Ganas tú': 'You win', 'Te quedas sin ella': 'You miss out',
+    'Tu puja': 'Your bid', 'Pagaste': 'You paid', 'Te la llevas tú': 'You take it', '¡Es tuya!': 'It is yours!', 'Adjudicada a': 'Sold to', 'La puja mínima es': 'The minimum bid is', 'La puja máxima es': 'The maximum bid is', 'No tienes saldo suficiente: te quedan': 'Not enough balance: you have', 'Ganas tú': 'You win', 'Te quedas sin ella': 'You miss out',
+    'Empate: gana quien pujó antes': 'Tie: the earliest bid wins',
   });
   const L = (es, eng) => (en() ? eng : es);
   const CDN = 'https://community.akamai.steamstatic.com/economy/image/';
@@ -40,7 +41,8 @@
 
   let el = null, hooks = {}, D = null, err = null;
   const S = { on: false, tPoll: 0, tCd: 0, ocupa: false, saldo: null, ultima: 0, cargando: false, otra: false, sure: null, sureT: 0,
-    caja: lee('sb-caja') || '', cat: lee('sb-cat') === 'lujo' ? 'lujo' : 'cs2', puja: null, cajas: null, rev: null, vistas: new Set(), fin: null, msg: '', msgK: '' };
+    seq: 0, hecho: 0, formR: null,
+    caja: lee('sb-caja') || '', cat: lee('sb-cat') === 'lujo' ? 'lujo' : 'cs2', puja: null, cajas: null, rev: null, vistas: new Set(), fin: null, verH: null, msg: '', msgK: '' };
 
   const saldo = () => (S.saldo != null ? S.saldo : J.ctx ? J.ctx.saldo : 0);
   const visible = () => !!(el && el.isConnected && !document.hidden);
@@ -81,10 +83,27 @@
     if (!visible()) { programa(); return }
     if (S.cargando) { S.otra = true; return }
     S.cargando = true; S.ultima = Date.now();
-    try { recibe(await J.rpc('sb_estado')); err = null } catch (e) { err = msgErr(e, 'db/089'); pinta() }
+    try { const d = await pide('sb_estado'); if (d) recibe(d); err = null } catch (e) { err = errTxt(e); pinta() }
     S.cargando = false;
     if (S.otra) { S.otra = false; carga() }
     programa();
+  }
+  // cada respuesta lleva el numero de su peticion: una respuesta de una peticion anterior a la ultima aplicada no pisa nada
+  // (un sb_estado lento que llega despues de pujar o de cerrar traeria la subasta de antes)
+  async function pide(fn, args) {
+    const n = ++S.seq, d = await J.rpc(fn, args);
+    if (n < S.hecho) return null;
+    S.hecho = n; return d;
+  }
+  // los errores de la base, en ingles si hace falta
+  function errTxt(e) {
+    const m = msgErr(e, 'db/089');
+    if (!en()) return m;
+    const R = [[/^La puja mínima es (.+)$/, 'The minimum bid is $1'], [/^La puja máxima es (.+)$/, 'The maximum bid is $1'], [/^Esa subasta ya ha cerrado$/, 'That auction has already closed'],
+      [/^Esa subasta no existe$/, 'That auction does not exist'], [/^Ya hay una subasta en marcha: entra en esa$/, 'An auction is already live: join that one'],
+      [/^Esa caja no se puede subastar$/, 'That box cannot be auctioned'], [/^No tienes saldo suficiente: te quedan (.+)$/, 'Not enough balance: you have $1 left'], [/^Tienes que entrar primero$/, 'You need to log in first']];
+    for (const [re, x] of R) if (re.test(m)) return m.replace(re, x);
+    return m;
   }
   async function cajas() {
     if (S.cajas || !J.ctx) return;
@@ -160,7 +179,7 @@
   }
   function ultimaHtml(r) {
     const c = `<span class="sb-u-c">${pic(r.imagen)}</span>`;
-    if (r.estado === 'desierta') return `<section class="sb-ult des"><span class="lab">${t('Última subasta')}</span><div class="sb-u">${c}<p><b data-notr>${esc(r.nombre)}</b><em>${t('Nadie ha pujado')}. ${t('La caja vuelve a su sitio')}</em></p></div></section>`;
+    if (r.estado === 'desierta') return `<section class="sb-ult des"><span class="lab">${t('Última subasta')}</span><div class="sb-u">${c}<p><b data-notr>${esc(r.nombre)}</b><em>${(r.pujas || []).length ? t('Ninguna puja válida') : t('Nadie ha pujado')}. ${t('La caja vuelve a su sitio')}</em></p></div></section>`;
     return `<section class="sb-ult"><span class="lab">${t('Última subasta')}</span>${resultadoHtml(r, false)}</section>`;
   }
   // el premio de una subasta cerrada: quien, que ha salido, cuanto pago y si sale ganando
@@ -173,7 +192,7 @@
       <span class="sb-res-i">${x && x.image ? pic(x.image) : pic(r.imagen)}</span>
       <div class="sb-res-t"><p class="sb-res-q">${J.av(r.ganador, 'sm')}${yoGano ? `<b>${t('Te la llevas tú')}</b>` : `<b>${esc(J.nom(r.ganador))}</b> ${t('se lleva')}`}</p>
         <b class="sb-res-n" data-notr>${esc(nm)}</b>
-        <p class="sb-res-v"><span>${t('Pagó')} <b class="num">${N(r.pago)}</b>${coin()}</span><span>${t('Vale')} <b class="num">${N(it ? it.value : 0)}</b>${coin()}</span><b class="num sb-net">${signo(v)}</b></p>
+        <p class="sb-res-v"><span>${t(yoGano ? 'Pagaste' : 'Pagó')} <b class="num">${N(r.pago)}</b>${coin()}</span><span>${t('Vale')} <b class="num">${N(it ? it.value : 0)}</b>${coin()}</span><b class="num sb-net">${signo(v)}</b></p>
         ${grande && yoGano ? `<p class="sb-res-y">${t('Ya está en tu inventario')}</p>` : ''}</div></div>`;
   }
 
@@ -181,7 +200,7 @@
   function vivo(nodo) {
     const r = ronda(), mia = r.mia, me = dentro(r), todos = r.dentro || [], pujaron = todos.filter((d) => d.pujo).length;
     if (S.puja == null || S.pujaR !== r.id) { S.pujaR = r.id; S.puja = mia ? mia.cantidad : r.reserva }
-    const mesa = todos.map((d) => `<li class="${d.pujo ? 'si' : ''} ${d.player === yo() ? 'yo' : ''}">${J.av(d.player, 'xl')}<span><b>${esc(J.nom(d.player))}</b><em>${d.pujo ? t('ha pujado') : t('pensando') + '…'}</em></span>${d.pujo ? `<i class="sb-sello">${SOBRE}</i>` : ''}</li>`).join('');
+    const mesa = todos.map((d) => `<li class="${d.pujo ? 'si' : ''} ${d.player === yo() ? 'yo' : ''}">${J.av(d.player, 'xl')}<span><b>${esc(J.nom(d.player))}</b><em>${d.pujo ? t(d.player === yo() ? 'has pujado' : 'ha pujado') : t('pensando') + '…'}</em></span>${d.pujo ? `<i class="sb-sello">${SOBRE}</i>` : ''}</li>`).join('');
     const chips = [['Salida', r.reserva], ['+10 %', Math.ceil(r.reserva * 1.1)], ['+25 %', Math.ceil(r.reserva * 1.25)], ['En tienda', r.tienda]]
       .filter(([, v]) => v <= r.tope).map(([k, v]) => `<button type="button" data-sb="q" data-v="${v}">${k.startsWith('+') ? k : t(k)}</button>`).join('');
     const h = `<section class="sb-vivo">
@@ -205,12 +224,12 @@
         <p class="sb-help">${t('Puedes cambiarla o retirarla hasta el final.')}</p>
         <div class="sb-otros">${mia ? `<button class="sb-link" data-sb="retirar">${t('Retirar puja')}</button>` : ''}${me ? `<button class="sb-link" data-sb="salir">${t('Salir de la mesa')}</button>` : ''}</div>
       </div></section>`;
-    const f = document.activeElement, escribiendo = f && f.matches && f.matches('[data-sb-in]') && nodo.contains(f);
+    const f = document.activeElement, escribiendo = f && f.matches && f.matches('[data-sb-in]') && nodo.contains(f) && S.formR === r.id;
     if (escribiendo) {
       // no se rehace el campo mientras se escribe: solo lo de alrededor
       const m = nodo.querySelector('.sb-mesa ul'); if (m) html(m, mesa);
       const tt = nodo.querySelector('.sb-todos'); if (tt) tt.innerHTML = `${t('Se cierra cuando pujen todos')} · <b class="num">${pujaron}</b> ${t('de')} <b class="num">${todos.length}</b>`;
-    } else html(nodo, h);
+    } else { if (f && nodo.contains(f)) f.blur(); html(nodo, h); S.formR = r.id }
     boton();
   }
   function boton() {
@@ -243,7 +262,7 @@
       const s = Math.ceil(q);
       if (s !== S.tic && q > 0 && s <= 5) suena('tick');
       S.tic = s;
-      if (q <= 0) { const w = el.querySelector('.sb-todos'); if (w) txt(w, t('Cerrando la subasta…')); el.querySelectorAll('[data-sb="pujar"],[data-sb="retirar"],[data-sb="salir"],[data-sb="entrar"],[data-sb="q"]').forEach((x) => (x.disabled = true)) }
+      if (q <= 0) { const w = el.querySelector('.sb-todos'); if (w) txt(w, t('Cerrando la subasta…')); el.querySelectorAll('[data-sb="pujar"],[data-sb="retirar"],[data-sb="salir"],[data-sb="entrar"],[data-sb="q"]').forEach((x) => (x.disabled = true)); return }   // a cero: la consulta de cierre ya esta programada
       S.tCd = requestAnimationFrame(paso);
     };
     S.tCd = requestAnimationFrame(paso);
@@ -257,11 +276,13 @@
     const vistos = new Set(), l = xs.filter((x) => (vistos.has(x.id) ? false : vistos.add(x.id))).slice(0, 8);
     const tira = window.GM_CAJAS && GM_CAJAS.tira;
     html(nodo, l.length ? l.map((x) => {
-      if (x.estado === 'desierta') return `<div class="sb-hr des"><span class="sb-hr-c">${pic(x.imagen)}</span><span class="sb-hr-n"><b data-notr>${esc(x.nombre)}</b><em>${t('desierta')}</em></span><span></span><span></span></div>`;
+      if (x.estado === 'desierta') return `<div class="sb-hr-w"><div class="sb-hr des"><span class="sb-hr-c">${pic(x.imagen)}</span><span class="sb-hr-n"><b data-notr>${esc(x.nombre)}</b><em>${(x.pujas || []).length ? t('sin pujas válidas') : t('desierta')}</em></span><span></span><span></span></div></div>`;
       const v = neto(x), it = x.item && tira ? tira.item(x.item.item) : null;
-      return `<div class="sb-hr ${v > 0 ? 'w' : v < 0 ? 'l' : ''}"><span class="sb-hr-c">${pic(x.imagen)}</span>
+      const abierta = S.verH === x.id, pujas = x.pujas || [], ganadora = pujas.find((p) => p.player === x.ganador), empate = ganadora && pujas.filter((p) => !p.sin_saldo && p.cantidad === ganadora.cantidad).length > 1;
+      const detalle = abierta ? `<div class="sb-hr-det">${empate ? `<p class="sb-hr-emp">${t('Empate: gana quien pujó antes')}</p>` : ''}<ul>${pujas.map((p) => `<li class="${p.player === x.ganador ? 'gana' : ''} ${p.sin_saldo ? 'nosal' : ''}">${J.av(p.player, 'sm')}<b>${esc(J.nom(p.player))}</b><span class="num">${N(p.cantidad)}${coin()}</span>${p.sin_saldo ? `<em>${t('sin saldo')}</em>` : ''}</li>`).join('')}</ul></div>` : '';
+      return `<div class="sb-hr-w"><button type="button" class="sb-hr ${v > 0 ? 'w' : v < 0 ? 'l' : ''} ${abierta ? 'abierta' : ''}" data-sb="ver" data-v="${esc(x.id)}" aria-expanded="${abierta}"><span class="sb-hr-c">${pic(x.imagen)}</span>
         <span class="sb-hr-n"><b data-notr>${esc(x.nombre)}</b><em>${J.av(x.ganador, 'sm')}${esc(J.nom(x.ganador))} ${t('por')} <span class="num">${N(x.pago)}</span>${it && it.name && it.name !== '·' ? ` · <span data-notr>${esc(it.name)}</span>` : ''}</em></span>
-        <span class="num sb-hr-v">${N(x.item ? x.item.value : 0)}${coin()}</span><b class="num sb-hr-x">${signo(v)}</b></div>`;
+        <span class="num sb-hr-v">${N(x.item ? x.item.value : 0)}${coin()}</span><b class="num sb-hr-x">${signo(v)}</b></button>${detalle}</div>`;
     }).join('') : `<p class="sb-vacio">${t('Todavía no ha habido ninguna')}</p>`);
   }
 
@@ -283,16 +304,18 @@
       <div class="sb-abre" data-sb-abre></div>
     </section>`);
     mensaje('', '');
+    let completo = false;
     try {
       // 1. las pujas, una a una
       const lis = [...nodo.querySelectorAll('.sb-pj')];
       for (let i = 0; i < lis.length; i++) {
         await espera(i === lis.length - 1 && lis.length > 1 ? per + 700 : per);   // la mas alta se hace esperar
-        if (!el.isConnected) break;
+        if (!vivoRev()) throw 0;
         lis[i].classList.add('abierta');
         suena(i === lis.length - 1 ? 'gema' : 'ficha');
       }
       await espera(rapido ? 100 : 500);
+      if (!vivoRev()) throw 0;
       // 2. el mazo
       const titulo = nodo.querySelector('[data-sb-rt]');
       if (r.estado === 'desierta') {
@@ -300,10 +323,11 @@
         nodo.querySelector('[data-sb-emp]').textContent = t('La caja vuelve a su sitio');
         suena('pierde');
         await espera(rapido ? 200 : 1600);
+        completo = true;
         return;
       }
       const gan = lis.find((x) => x.dataset.p === r.ganador && !x.classList.contains('nosal')) || lis[lis.length - 1];
-      if (gan) gan.classList.add('gana');
+      if (gan) { gan.classList.add('gana'); const g = nodo.querySelector('[data-sb-golpe]'); if (g) gan.appendChild(g) }   // el mazo cae sobre la ganadora
       nodo.querySelector('.sb-rev').classList.add('golpe');
       suena('bolaCae'); setTimeout(() => suena('campana'), 120);
       const adj = r.ganador === yo() ? `${t('¡Es tuya!')} · ${N(r.pago)}` : `${t('Adjudicada a')} ${J.nom(r.ganador)} · ${N(r.pago)}`;
@@ -318,6 +342,7 @@
           : L(`Empate a ${N(r.pago)}: gana ${J.nom(r.ganador)}, pujó ${s0} antes`, `Tie at ${N(r.pago)}: ${J.nom(r.ganador)} wins, bid ${s0} earlier`);
       }
       await espera(rapido ? 200 : MAZO_MS);
+      if (!vivoRev()) throw 0;
       // 3. la caja, con la misma tira de Cajas
       await abre(nodo.querySelector('[data-sb-abre]'), r, rapido);
       // 4. lo que ha salido
@@ -326,16 +351,18 @@
       res.insertAdjacentHTML('beforeend', resultadoHtml(r, true));
       if (r.ganador === yo()) { if (v > 0) fx('gana', v, { el: res.lastElementChild }); else if (v < 0) fx('pierde', -v, { el: res.lastElementChild }); else suena('monedas') }
       await espera(rapido ? 200 : RESULTADO_MS);
+      completo = true;
     } catch (e) { /* si algo falla en la animacion, se ensena el resultado quieto */ }
     finally {
-      S.rev = null; S.quedo = r.id;
+      S.rev = null; S.quedo = completo ? r.id : null;   // si se salio a medias, al volver se ve el resultado quieto
       const sec = nodo.querySelector('.sb-rev');
-      if (sec && !sec.querySelector('[data-sb="otra"]')) sec.insertAdjacentHTML('beforeend', `<div class="sb-go-w"><button class="go sb-go" data-sb="otra"><span class="sb-go-m">${MAZO}</span><span>${t('Abrir otra')}</span></button></div>`);
+      if (completo && sec && !sec.querySelector('[data-sb="otra"]')) sec.insertAdjacentHTML('beforeend', `<div class="sb-go-w"><button class="go sb-go" data-sb="otra"><span class="sb-go-m">${MAZO}</span><span>${t('Abrir otra')}</span></button></div>`);
       pinta();
       const c = J.ctx; if (c && c.refresh) try { c.refresh() } catch {}
       programa();
     }
   }
+  const vivoRev = () => S.on && !!el && el.isConnected && !document.hidden;
   async function abre(hueco, r, rapido) {
     const tira = window.GM_CAJAS && GM_CAJAS.tira, inv = r.item;
     if (!hueco || !inv) return;
@@ -357,12 +384,13 @@
   /* ---------- acciones ---------- */
   async function llama(fn, args) {
     S.ocupa = true; boton(); pinta();
-    try { recibe(await J.rpc(fn, args)); err = null; return true }
-    catch (e) { mensaje(msgErr(e, 'db/089'), 'lose'); S.msgK = 'fijo'; setTimeout(() => { if (S.msgK === 'fijo') { S.msgK = ''; mensaje('', '') } }, 4000); carga(); return false }
+    try { const d = await pide(fn, args); if (d) recibe(d); err = null; return true }
+    catch (e) { mensaje(errTxt(e), 'lose'); S.msgK = 'fijo'; setTimeout(() => { if (S.msgK === 'fijo') { S.msgK = ''; mensaje('', '') } }, 4000); carga(); return false }
     finally { S.ocupa = false; if (!S.rev) pinta(); programa() }
   }
   async function accion(a, v) {
     const r = ronda();
+    if (a === 'ver') { S.verH = S.verH === +v ? null : +v; historial(); return }
     if (a === 'cat') { S.cat = v === 'lujo' ? 'lujo' : 'cs2'; guarda('sb-cat', S.cat); const w = el.querySelector('[data-sb-cjs]'); if (w) w._v = 0; pinta(); return }
     if (a === 'caja') { S.caja = v || ''; guarda('sb-caja', S.caja); pinta(); return }
     if (a === 'q') { S.puja = +v; S.sure = null; const i = el.querySelector('[data-sb-in]'); if (i) i.value = N(S.puja); boton(); return }
@@ -374,6 +402,7 @@
     if (a === 'salir') { await llama('sb_salir', { p_id: r.id }); return }
     if (a === 'retirar') { if (await llama('sb_retirar', { p_id: r.id })) S.puja = r.reserva; return }
     if (a === 'pujar') {
+      if (S.formR !== r.id) { pinta(); return }          // el formulario es de otra subasta: primero se ve la nueva
       const x = S.puja || 0;
       if (!x) { mensaje(t('Pon una cantidad'), 'lose'); return }
       // mas de lo que cuesta en la tienda: se confirma con otro toque
