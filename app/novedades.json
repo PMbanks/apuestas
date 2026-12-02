@@ -2,6 +2,17 @@
  "_como": "Novedades de la app (boton Novedades de arriba y pantalla Novedades). Para anadir una, copia una entrada arriba del todo con un id nuevo. fecha AAAA-MM-DD y hora HH:MM (hora de Madrid). img: ruta dentro de app/img (por ejemplo novedades/cajas.webp o lujo/rolex-daytona.webp) o una URL entera; puede ser una lista de hasta 3 para un montaje (el panel usa la primera). ir (opcional): partidos, apuestas, colegas, liga, cajas, chat, monedero, juegos, directo, recompensas. Opcional: titulo_en y texto_en para el ingles. Titulo de pocas palabras y texto de una linea.",
  "entradas": [
   {
+   "id": "minas-menos-0212",
+   "fecha": "2026-12-02",
+   "hora": "00:55",
+   "titulo": "Minas paga un poco menos",
+   "texto": "Con pocas minas cada casilla paga un poco menos: con 5 minas la primera da x1,16 (antes x1,18). Con 13 minas o mas, igual que antes.",
+   "titulo_en": "Mines pays a bit less",
+   "texto_en": "With few mines every tile pays a bit less: with 5 mines the first one gives x1.16 (was x1.18). With 13 mines or more, same as before.",
+   "img": "novedades/minas-menos.webp",
+   "ir": "juegos"
+  },
+  {
    "id": "espectar-0511",
    "fecha": "2026-11-05",
    "hora": "00:31",

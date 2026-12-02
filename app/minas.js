@@ -1,7 +1,8 @@
 // Minas (PM 03-11, db/073). Tablero de 5x5: eliges cuantas minas (1 a 24) y cuanto pones; cada casilla buena sube el multiplicador
 // y te puedes retirar cuando quieras; una mina se lleva lo apostado. Las minas las decide la base al empezar y quedan cerradas con un
 // hash; cada casilla se abre con una llamada (minas_abrir), asi que el navegador no sabe donde estan hasta que acaba la partida.
-// Multiplicador tras k buenas con m minas = 0,95 x C(25,k) / C(25-m,k) (la misma formula que minas_mult en la base; 0,95 desde db/084, PM 05-11), tope x1000.
+// Multiplicador tras k buenas con m minas = casa(m) x C(25,k) / C(25-m,k) (la misma formula que minas_mult en la base), tope x1000.
+// casa(m): 0,95 desde db/084 (PM 05-11); desde db/090 (PM 02-12, "las de 5 estan demasiado rotas") 0,93 de 1 a 5 minas, 0,94 de 6 a 12 y 0,95 de 13 a 24.
 // juegos.js deja un hueco [data-jx-hueco] en la pestana Minas y llama a GM_MINAS.montar(hueco, ctx, { rank }).
 'use strict';
 (function () {
@@ -21,7 +22,11 @@
   const S = { on: false, ocupa: false, saldo: null, ultima: 0, m: Math.min(24, Math.max(1, parseInt(lee('mn-minas'), 10) || 3)), visto: null, abiertasV: new Set(), finVisto: null, verif: {}, tR: 0 };
   const saldo = () => (S.saldo != null ? S.saldo : J.ctx ? J.ctx.saldo : 0);
   const visible = () => !!(el && el.isConnected && !document.hidden);
-  const mult = (m, k) => { if (k <= 0) return 1; let v = 1; for (let i = 0; i < k; i++) v = v * (25 - i) / (25 - m - i); return Math.min(1000, Math.floor(0.95 * v * 100 + 1e-9) / 100) };
+  const casa = (m) => m <= 5 ? 0.93 : m <= 12 ? 0.94 : 0.95;   // = minas_casa en la base (db/090, PM 02-12)
+  // con enteros exactos (BigInt) y una division entera al final, igual que minas_mult: ni un centimo de diferencia con lo que se cobra
+  const mult = (m, k) => { if (k <= 0) return 1; let a = 1n, b = 1n; for (let i = 0; i < k; i++) { a *= BigInt(25 - i); b *= BigInt(25 - m - i) } const c = BigInt(Math.round(casa(m) * 100)) * a / b; return Number(c > 100000n ? 100000n : c) / 100 };
+  // lo que se cobra: floor(stake x mult) como en la base, con el multiplicador en centesimas enteras (25 x 1,16 da 29, no 28,999...)
+  const cobra = (st, x) => Math.floor(Number(st) * Math.round(Number(x) * 100) / 100);
 
   /* ---------- dibujos propios: gema tallada y bomba con mecha ---------- */
   const GEMA = `<svg viewBox="0 0 64 64" aria-hidden="true"><defs><linearGradient id="mn-g1" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#b6ffe0"/><stop offset=".55" stop-color="#2bd47d"/><stop offset="1" stop-color="#0d7a48"/></linearGradient><linearGradient id="mn-g2" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#7dffc4"/><stop offset="1" stop-color="#169a5b"/></linearGradient></defs>
@@ -132,9 +137,9 @@
     const x = cur || fin ? Number(p.mult) : 1;
     const xe = el.querySelector('[data-x]');
     txt(xe, '×' + X(x)); xe.className = 'num mn-x' + (k ? ' sube' : '');
-    const pay = fin ? p.pago : Math.floor(st * x);
+    const pay = fin ? p.pago : cobra(st, x);
     html(el.querySelector('[data-pay]'), (k || fin ? N(pay) : '·') + (k || fin ? coin() : ''));
-    const nx = k < 25 - m ? mult(m, k + 1) : null;
+    const nx = k < 25 - m ? (cur && p.siguiente != null ? Number(p.siguiente) : mult(m, k + 1)) : null;   // en juego, lo que dice la base
     txt(el.querySelector('[data-nx]'), nx && !fin ? '×' + X(nx) : '·');
   }
   // PM 05-11 ("hazlo mas bonito"): la tabla es una pista de pasos, uno por casilla buena, con el color del multiplicador como en el
@@ -152,10 +157,11 @@
     const boom = fin && p.boom != null;
     let h = '';
     for (let i = 1; i <= max; i++) {
-      const x = mult(m, i), ahora = (cur || (fin && !boom)) && i === k, sig = cur && i === k + 1, pum = boom && i === k + 1;
+      // el paso actual y el siguiente, con lo que dice la base (una partida empezada antes de un cambio de tabla cobra lo guardado)
+      const x = (cur || fin) && i === k ? Number(p.mult) : cur && i === k + 1 && p.siguiente != null ? Number(p.siguiente) : mult(m, i), ahora = (cur || (fin && !boom)) && i === k, sig = cur && i === k + 1, pum = boom && i === k + 1;
       const cls = (i <= k ? 'ok' : '') + (ahora ? ' cur' : '') + (sig ? ' sig' : '') + (pum ? ' boom' : '') + (fin ? ' fin' : '');
       const tag = ahora ? t(fin ? 'Cobrado' : 'Si te retiras') : sig ? t('Siguiente casilla') : pum ? t('Mina') : '';
-      const pay = ahora ? N(fin ? p.pago : Math.floor(st * x)) : sig ? N(Math.floor(st * x)) : '';
+      const pay = ahora ? N(fin ? p.pago : cobra(st, x)) : sig ? N(cobra(st, x)) : '';
       h += `<div class="mn-st ${cls}" style="--c:${colorX(x)}"><i class="mn-tag">${tag}</i><span class="mn-dot"><b class="num">${pum ? '✕' : i}</b></span><b class="num mn-sx">×${X(x)}</b>${pay ? `<em class="num">${pay}${coin()}</em>` : ''}</div>`;
     }
     txt(el.querySelector('[data-ltk]'), cur || fin ? (en() ? `${k} of ${max}` : `${k} de ${max}`) : (en() ? `up to ×${X(mult(m, max))}` : `hasta ×${X(mult(m, max))}`));
@@ -176,7 +182,7 @@
     const b = el.querySelector('[data-mn="go"]'), az = el.querySelector('[data-mn="azar"]'), p = partida();
     if (enJuego()) {
       const k = p.abiertas.length;
-      txt(b.querySelector('[data-gol]'), t('Retirar')); txt(b.querySelector('[data-gop]'), k ? N(Math.floor(p.stake * p.mult)) : '');
+      txt(b.querySelector('[data-gol]'), t('Retirar')); txt(b.querySelector('[data-gop]'), k ? N(cobra(p.stake, p.mult)) : '');
       b.className = 'go jg-out'; b.disabled = !k || S.ocupa; az.hidden = false; az.disabled = S.ocupa;
     } else {
       txt(b.querySelector('[data-gol]'), (en() ? 'Start for ' : 'Empezar por ') + N(stake.v)); txt(b.querySelector('[data-gop]'), '');
