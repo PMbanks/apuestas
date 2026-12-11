@@ -13,6 +13,7 @@
   const FN = { moneda: 'moneda_estado', crash: 'crash_estado', ruleta: null, blackjack: null, minas: null, carrera: null, subasta: null, dudo: null };
   // los juegos que se pintan solos en su hueco (como la mesa de blackjack): su modulo y su objeto global
   const MOD = { ruleta: 'GM_RULETA', minas: 'GM_MINAS', carrera: 'GM_CARRERA', subasta: 'GM_CONTAINER', dudo: 'GM_DUDO' };   // container.js: Subasta de containers en la pestana Subasta (db/091; antes la Subasta a ciegas, db/089)
+  const DUDO_MANT = true;   // PM 11-12: Dudo en mantenimiento (como MERCADO_MANT en app.js); false para reabrirlo
   const mod = (j) => (MOD[j] && window[MOD[j]]) || null;
   const SUIT = ['♠', '♥', '♦', '♣'], RANK = ['A', '2', '3', '4', '5', '6', '7', '8', '9', '10', 'J', 'Q', 'K'];
 
@@ -806,7 +807,8 @@
   const vMod = () => `<section class="jg-g jg-gx jg-gx-${S.juego}"><div class="jg-stage"><div data-jx-hueco></div></div></section>`;
   function modPost() {
     const h = root.querySelector('[data-jx-hueco]'), m = mod(S.juego);
-    if (h && m) m.montar(h, ctx, { rank: () => cargaRank() });
+    if (h && S.juego === 'dudo' && DUDO_MANT) { const EN = !!(window.GM_LANG && GM_LANG.get && GM_LANG.get() === 'en'); h.outerHTML = '<div class="pad mant"><svg viewBox="0 0 24 24"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.5 2.5-2.4-.6-.6-2.4z"/></svg><b>' + (EN ? 'Under maintenance' : 'En mantenimiento') + '</b><p>' + (EN ? "Liar's Dice is under maintenance right now. Tables will reopen soon." : 'Dudo está en mantenimiento ahora mismo. Vuelve a abrir mesas pronto.') + '</p></div>'; }   // PM 11-12: no se puede jugar; la base no se toca, solo se esconde la mesa
+    else if (h && m) m.montar(h, ctx, { rank: () => cargaRank() });
     else if (h && !m) h.outerHTML = '<p class="jg-err">Este juego no ha cargado: recarga la app</p>';
   }
 
