@@ -19,8 +19,9 @@ begin
   insert into matches(id, sport, league, league_name, home, away, starts_at, status, score, odds_1, odds_2, bo, details) values
     ('zz94:f1', 'f', 'esp.1', 'LaLiga', 'Local', 'Fuera', now() - interval '25 minutes', 'live', '0:0', 1.80, 4.20, null, '{"espn":{"sport":"soccer","league":"esp.1","event":"1"}}'),
     ('zz94:f2', 'f', 'esp.1', 'LaLiga', 'Otro', 'Mas', now() - interval '25 minutes', 'live', '0:0', 1.80, 4.20, null, '{"espn":{"sport":"soccer","league":"esp.1","event":"2"}}'),
+    ('zz94:v2', 'v', 'ps:valorant:9', 'VCT', 'Siete', 'Ocho', now() - interval '30 minutes', 'live', '0:0', 1.70, 2.20, 3, '{}'),
     ('zz94:v', 'v', 'ps:valorant:9', 'VCT', 'Nova', 'Rival', now() - interval '30 minutes', 'live', '0:0', 1.70, 2.20, 3, '{}');
-  perform sync_ex_live_put(sec, '[{"match":"zz94:f1","data":{"k":"f","hs":0,"as":0,"min":20,"per":1}},{"match":"zz94:f2","data":{"k":"f","hs":0,"as":0,"min":20,"per":1}},{"match":"zz94:v","data":{"k":"s","a":0,"b":0,"bo":3,"ra":2,"rb":0}}]'::jsonb);
+  perform sync_ex_live_put(sec, '[{"match":"zz94:f1","data":{"k":"f","hs":0,"as":0,"min":20,"per":1}},{"match":"zz94:f2","data":{"k":"f","hs":0,"as":0,"min":20,"per":1}},{"match":"zz94:v","data":{"k":"s","a":0,"b":0,"bo":3,"ra":2,"rb":0}},{"match":"zz94:v2","data":{"k":"s","a":0,"b":0,"bo":3,"ra":8,"rb":6}}]'::jsonb);
 
   -- 8) la cuota que manda la app no sube la de verdad
   select * into m from matches where id = 'zz94:f1';
@@ -52,6 +53,15 @@ begin
   end if;
   if (select status from ex_pred where id = p2) <> 'open' then raise exception 'FALLO: se devuelve una prediccion hecha con tiempo'; end if;
   if (select n from ex_pred_obs where match_id = 'zz94:v' and ref = 'ascent') <> 7 then raise exception 'FALLO: no se apunta la lectura'; end if;
+
+  -- 3) lectura de hace 5 minutos con 14 rondas: con rondas de 45 s podrian ir 20 jugadas, asi que la primera admitida es la 22
+  insert into ex_pred_obs(match_id, ref, n, at) values ('zz94:v2', 'bind', 14, now() - interval '300 seconds')
+    on conflict (match_id, ref) do update set n = excluded.n, at = excluded.at;
+  begin perform ex_pred_ronda('zz94:v2', 'bind', 21, '1', 10); raise exception 'FALLO: se admite una ronda que con rondas cortas ya podria haber empezado';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  perform ex_pred_ronda('zz94:v2', 'bind', 22, '1', 10);
+  if pg_get_functiondef('ex_pred_gol(text,text,integer,numeric)'::regprocedure) !~ 'd1 := clock_timestamp\(\)' then raise exception 'FALLO: la ventana de gol no se calcula con la hora de despues del candado'; end if;
+  if pg_get_functiondef('claim_rescue()'::regprocedure) !~ 'execute ' then raise exception 'FALLO: el rescate no mira Minas con SQL dinamico'; end if;
 
   -- 9) rescate
   perform set_config('request.jwt.claims', json_build_object('sub', otro::text, 'role', 'authenticated')::text, true);

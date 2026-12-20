@@ -1,5 +1,5 @@
 -- Prueba de db/092_acceso.sql, para el editor SQL de Supabase (va despues de 092). No ensena ni escribe la clave: solo la usa.
--- Comprueba: (1) la fila sync_secret no se puede borrar, renombrar, dejar null, vacia o corta, y si cambiar por otra larga; una clave mala
+-- Comprueba: (1) la fila sync_secret no se puede borrar, renombrar, dejar null, vacia o corta, ni vaciar settings con truncate, y si cambiar por otra larga; una clave mala
 -- no entra en sync_push; (2) la app (rol authenticated) ya no puede llamar a gm_ocultos ni a gm_patron_ocultos y si a las de si o no;
 -- ninguna politica usa las dos de dentro; leyendo las tablas como la app no sale nadie de fuera (ni un aviso del chat que lo nombre).
 -- Al final lanza un error A PROPOSITO para que se deshaga todo: "PRUEBA SUPERADA".
@@ -23,6 +23,8 @@ begin
   begin update settings set value = '"corta"' where key = 'sync_secret'; raise exception 'FALLO: se puede dejar corta';
   exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
   begin update settings set key = 'sync_secret_x' where key = 'sync_secret'; raise exception 'FALLO: se puede renombrar';
+  exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
+  begin truncate settings; raise exception 'FALLO: se puede vaciar settings con truncate';
   exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;
   begin perform sync_push('', '[]'::jsonb); raise exception 'FALLO: sync_push acepta una clave vacia';
   exception when others then if sqlerrm like 'FALLO%' then raise; end if; end;

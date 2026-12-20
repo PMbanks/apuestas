@@ -9,8 +9,10 @@
 -- 4) DIRECTO DE ESPORTS CON RONDAS VIEJAS. La revision de una apuesta en directo solo miraba los mapas: una cuota sacada de un marcador
 --    de rondas viejo quedaba confirmada aunque el equipo elegido hubiera ganado rondas en el stream. Ahora en Valorant y CS2:
 --      * solo hay cuota en directo con el marcador de rondas del mapa en juego (CS2 no lo trae: su directo queda cerrado, como entre mapas);
---      * se anula y se devuelve si cambian los mapas o si el equipo elegido ha mejorado en rondas desde que se aposto (si empeora, sigue:
---        eso no se puede aprovechar). El futbol sigue igual (cualquier gol anula).
+--      * se anula y se devuelve si cambian los mapas o si, con el modelo de rondas de la cuota, el equipo elegido tiene ahora MAS
+--        probabilidad de ganar el mapa que cuando aposto (ganar rondas, o acercarse a 13 con la misma ventaja: 10-8 a 12-10). Si baja,
+--        sigue: eso no se puede aprovechar. El futbol sigue igual (cualquier gol anula).
+--      * la cuota y la foto del marcador salen de la MISMA lectura del directo (se bloquea mientras se apuesta).
 -- 5) APOSTAR MIENTRAS SE CIERRA EL PARTIDO. place_bet, place_live_bet y place_combo leian el partido sin bloquearlo: una apuesta podia
 --    entrar con el estado de antes y quedarse fuera del pago (abierta para siempre). Y now() es la hora del principio de la transaccion,
 --    aunque haya esperado un bloqueo. Ahora bloquean el partido (FOR SHARE, las combinadas en orden de id) despues del candado del
@@ -54,11 +56,12 @@ language sql immutable as $$
               else jsonb_build_object('a', d->>'a', 'b', d->>'b', 'ra', d->>'ra', 'rb', d->>'rb') end
 $$;
 
--- 4) la revision. Futbol: cualquier gol anula. Series: anula si cambian los mapas o si el elegido mejora en rondas (o faltan rondas).
+-- 4) la revision. Futbol: cualquier gol anula. Series: anula si cambian los mapas, si faltan rondas o si la probabilidad del elegido de
+-- ganar el mapa (ex_round_win, el mismo modelo que da la cuota) es mayor que al apostar.
 -- Las que se apostaron antes de esta version (sin rondas en la foto) se revisan como antes, solo por mapas.
 create or replace function ex_live_revisa(p_match text) returns int
 language plpgsql security definer set search_path = public as $$
-declare m matches; lv ex_live; b record; n int := 0; ahora jsonb; antes jsonb; mal boolean; d0 int; d1 int;
+declare m matches; lv ex_live; b record; n int := 0; ahora jsonb; antes jsonb; mal boolean; q0 numeric; q1 numeric; p0 numeric; pm numeric; pr numeric; bo int;
 begin
   select * into m from matches where id = p_match; if not found then return 0; end if;
   select * into lv from ex_live where match_id = p_match; if not found then return 0; end if;
@@ -75,9 +78,13 @@ begin
         if ahora->>'ra' is null or ahora->>'rb' is null then
           mal := true;                                                            -- sin rondas no se puede confirmar
         else
-          d0 := (antes->>'ra')::int - (antes->>'rb')::int;
-          d1 := (ahora->>'ra')::int - (ahora->>'rb')::int;
-          mal := case b.pick when '1' then d1 > d0 when '2' then d1 < d0 else d1 <> d0 end;
+          bo := coalesce(nullif((lv.data->>'bo')::int, 0), m.bo, 3); if bo not in (1, 3, 5, 7) then bo := 3; end if;
+          p0 := case when m.odds_1 > 1 and m.odds_2 > 1 then (1 / m.odds_1) / ((1 / m.odds_1) + (1 / m.odds_2)) else 0.5 end;
+          pm := ex_map_p(least(0.97, greatest(0.03, p0)), bo);
+          pr := 0.5 + (pm - 0.5) * 0.35;
+          q0 := ex_round_win((antes->>'ra')::int, (antes->>'rb')::int, pr, pm);     -- el local gana el mapa, al apostar
+          q1 := ex_round_win((ahora->>'ra')::int, (ahora->>'rb')::int, pr, pm);     -- y ahora
+          mal := case b.pick when '1' then q1 > q0 + 0.000001 when '2' then q1 < q0 - 0.000001 else q1 <> q0 end;
         end if;
       end if;
     end if;
@@ -244,7 +251,7 @@ begin
   if m.status <> 'live' then raise exception 'El partido no está en juego'; end if;
   if p_pick not in ('1', 'X', '2') then raise exception 'Elige 1, X o 2'; end if;
   if p_stake is null or p_stake < 1 then raise exception 'La apuesta mínima es 1'; end if;
-  select * into lv from ex_live where match_id = m.id;
+  select * into lv from ex_live where match_id = m.id for share;   -- 093: la cuota y la foto salen de esta misma lectura
   if not found or lv.at < clock_timestamp() - interval '3 minutes' then raise exception 'Esperando datos del directo: prueba en un momento'; end if;
   o := ex_live_odds(m, p_pick);
   if o is null then raise exception 'Ahora no hay cuota en directo para eso'; end if;

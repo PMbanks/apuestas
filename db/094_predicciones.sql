@@ -13,6 +13,9 @@
 -- 8) LA CUOTA LA PONIA EL NAVEGADOR. Si la cuota que mandaba la app estaba a 0,05 o menos de la de verdad, se guardaba la de la app: se
 --    podia mandar siempre 0,05 de mas. Ahora se guarda la MENOR de las dos (la que viste si ha subido, la de verdad si no), y si se alejan
 --    mas de 0,05 sigue el aviso de siempre.
+--    Ademas, la primera ronda admitida nunca puede haber empezado ya aunque todas las rondas desde la lectura duraran lo minimo
+--    (45 s, pred_ronda_min): como poco la siguiente a las que caben en ese tiempo. Y la hora se mira despues del candado del jugador
+--    (clock_timestamp), tambien para la ventana de gol en futbol.
 -- 9) RESCATE CON DINERO EN JUEGO. El rescate miraba el saldo y las apuestas simples abiertas, pero no las combinadas, las predicciones,
 --    los retos ni una partida de Minas a medias, y sin el candado del jugador. Ahora mira todo eso bajo el candado del jugador.
 insert into settings(key, value) values ('pred_obs_max', '360'), ('pred_ronda_ritmo', '120'), ('pred_ronda_min', '45') on conflict (key) do nothing;
@@ -24,6 +27,8 @@ declare me uuid := auth.uid(); m matches; o numeric; bal int; pid bigint; mx int
 begin
   if me is null or not is_player() then raise exception 'Tienes que entrar primero'; end if;
   perform pay_week();
+  perform pg_advisory_xact_lock(hashtext(me::text));                       -- 094: el candado primero y la hora de verdad despues
+  d1 := clock_timestamp() + make_interval(secs => ex_set_int('pred_gol_retraso', 180)); d2 := d1 + interval '10 minutes';
   select * into m from matches where id = p_match;
   if not found then raise exception 'Ese partido no existe'; end if;
   if m.sport <> 'f' or m.details->'espn' is null then raise exception 'Este partido no admite predicciones rápidas'; end if;
@@ -37,7 +42,6 @@ begin
     if abs(o - p_odds) > 0.05 then raise exception 'La cuota ha cambiado: ahora es % (te enseñaban %)', replace(o::text, '.', ','), replace(p_odds::text, '.', ','); end if;
     o := least(o, p_odds);                                                -- 094: la que vio el jugador, pero nunca por encima de la de verdad
   end if;
-  perform pg_advisory_xact_lock(hashtext(me::text));
   perform ex_pred_puede(me, p_match);
   select coalesce(sum(amount), 0) into bal from ledger where player = me;
   if p_stake > bal then raise exception 'No tienes saldo suficiente: te quedan %', fmt_int(bal); end if;
@@ -55,6 +59,7 @@ declare me uuid := auth.uid(); m matches; o numeric; bal int; pid bigint; mx int
 begin
   if me is null or not is_player() then raise exception 'Tienes que entrar primero'; end if;
   perform pay_week();
+  perform pg_advisory_xact_lock(hashtext(me::text));                       -- 094: el candado primero y la hora de verdad despues
   select * into m from matches where id = p_match;
   if not found then raise exception 'Ese partido no existe'; end if;
   if m.sport <> 'v' then raise exception 'Este partido no admite predicciones rápidas'; end if;
@@ -66,13 +71,15 @@ begin
   if not found or ob.at < now() - make_interval(secs => ex_set_int('pred_obs_max', 360)) then
     raise exception 'Aún no tengo datos frescos de este mapa: espera al próximo ciclo del sincronizador';
   end if;
-  e := extract(epoch from now() - ob.at);
+  e := greatest(0, extract(epoch from clock_timestamp() - ob.at));
   nlo := ob.n + floor(e / greatest(40, ex_set_int('pred_ronda_ritmo', 120)))::int;
   nhi := ob.n + 1 + ceil(e / 40)::int;
   if nlo <= 13 and nhi >= 9 then raise exception 'Estamos cerca del descanso entre mitades: sin predicciones hasta pasarlo'; end if;
   if nlo >= 19 then raise exception 'El mapa está acabando: sin predicciones hasta el siguiente'; end if;
   lo := nlo + 1 + mg;
   hi := nhi + 1 + mg;
+  -- 094: aunque todas las rondas desde la lectura hubieran durado lo minimo, la primera admitida aun no ha empezado
+  lo := greatest(lo, ob.n + floor(e / greatest(20, ex_set_int('pred_ronda_min', 45)))::int + 2);
   if p_round is null or p_round < lo then raise exception 'Esa ronda puede haber empezado ya en el directo: la primera que se puede apostar es la %', lo; end if;
   if p_round > hi then raise exception 'Esa ronda está demasiado lejos'; end if;
   cu := ex_pred_cuotas(m);
@@ -82,7 +89,6 @@ begin
     if abs(o - p_odds) > 0.05 then raise exception 'La cuota ha cambiado: ahora es % (te enseñaban %)', replace(o::text, '.', ','), replace(p_odds::text, '.', ','); end if;
     o := least(o, p_odds);                                                -- 094: nunca por encima de la de verdad
   end if;
-  perform pg_advisory_xact_lock(hashtext(me::text));
   perform ex_pred_puede(me, p_match);
   if exists (select 1 from ex_pred where player = me and match_id = p_match and kind = 'ronda' and ref = rf and n = p_round) then
     raise exception 'Ya has apostado a esa ronda';
@@ -102,7 +108,9 @@ create or replace function sync_ex_pred_put(p_secret text, p_rows jsonb) returns
 language plpgsql security definer set search_path = public as $$
 declare r jsonb; k int := 0; x ex_pred; rf text; nn int; mn int := greatest(20, ex_set_int('pred_ronda_min', 45)); dev int := 0;
 begin
-  if p_secret is null or p_secret <> (select value #>> '{}' from settings where key = 'sync_secret') then raise exception 'Clave de sincronización no válida'; end if;
+  -- 094: tambien si la clave guardada faltara (p_secret <> null da null y el if dejaria pasar)
+  if p_secret is null or (select value #>> '{}' from settings where key = 'sync_secret') is null
+     or p_secret <> (select value #>> '{}' from settings where key = 'sync_secret') then raise exception 'Clave de sincronización no válida'; end if;
   for r in select * from jsonb_array_elements(coalesce(p_rows, '[]'::jsonb)) loop
     if not exists (select 1 from matches where id = r->>'match') then continue; end if;
     rf := lower(trim(r->>'ref')); nn := greatest(0, (r->>'n')::int);
@@ -125,16 +133,18 @@ end $$;
 -- 9) rescate: saldo y todo lo que esta en juego, mirado bajo el candado del jugador
 create or replace function claim_rescue() returns int
 language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); amt int := coalesce((select (value #>> '{}')::int from settings where key = 'rescue_amount'), 100);
+declare me uuid := auth.uid(); amt int := coalesce((select (value #>> '{}')::int from settings where key = 'rescue_amount'), 100); minas boolean := false;
 begin
   if me is null or not is_player() then raise exception 'Tienes que entrar primero'; end if;
   perform pg_advisory_xact_lock(hashtext(me::text));
   if (select coalesce(sum(amount), 0) from ledger where player = me) >= 10 then raise exception 'El rescate es solo si te quedas a cero'; end if;
-  if exists (select 1 from bets where player = me and status = 'open')
+  if to_regclass('public.jg_minas') is not null then        -- con SQL dinamico: sin la tabla, la consulta ni se prepara
+    execute 'select exists (select 1 from jg_minas where player = $1 and estado = ''curso'')' into minas using me;
+  end if;
+  if minas or exists (select 1 from bets where player = me and status = 'open')
      or exists (select 1 from combos where player = me and status = 'open')
      or exists (select 1 from ex_pred where player = me and status = 'open')
-     or exists (select 1 from challenges where status in ('pending', 'accepted') and (from_player = me or (to_player = me and status = 'accepted')))
-     or (to_regclass('public.jg_minas') is not null and exists (select 1 from jg_minas where player = me and estado = 'curso')) then
+     or exists (select 1 from challenges where status in ('pending', 'accepted') and (from_player = me or (to_player = me and status = 'accepted'))) then
     raise exception 'Tienes apuestas en juego: espera a que acaben';
   end if;
   insert into ledger(player, amount, kind, note, week) values (me, amt, 'rescate', 'Rescate', madrid_week())

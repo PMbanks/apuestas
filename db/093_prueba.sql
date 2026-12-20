@@ -9,7 +9,7 @@ do $$
 declare
   sec text := (select value #>> '{}' from settings where key = 'sync_secret');
   yo uuid := (select id from players where not excluido order by created_at, id limit 1);
-  r jsonb; m matches; b1 bigint; b2 bigint; b3 bigint; b4 bigint; b5 bigint; b6 bigint; b7 bigint; n int; s text;
+  r jsonb; m matches; b8 bigint; b9 bigint; b1 bigint; b2 bigint; b3 bigint; b4 bigint; b5 bigint; b6 bigint; b7 bigint; n int; s text;
 begin
   if sec is null then raise exception 'FALLO: no hay clave del sincronizador'; end if;
   if yo is null then raise exception 'FALLO: no hay ningun jugador para probar'; end if;
@@ -21,6 +21,7 @@ begin
     ('zz93:v2', 'v', 'ps:valorant:9', 'VCT', 'Uno', 'Dos', now() - interval '40 minutes', 'live', '0:0', 1.80, 2.00, 3, '{}'),
     ('zz93:v3', 'v', 'ps:valorant:9', 'VCT', 'Tres', 'Cuatro', now() - interval '60 minutes', 'live', '1:0', 1.80, 2.00, 3,
       '{"ids":{"a":"A","b":"B"},"games":[{"n":"1","st":"finished","w":"A"}]}'),
+    ('zz93:v4', 'v', 'ps:valorant:9', 'VCT', 'Cinco', 'Seis', now() - interval '40 minutes', 'live', '0:0', 1.80, 2.00, 3, '{}'),
     ('zz93:f1', 'f', 'esp.1', 'LaLiga', 'Local', 'Fuera', now() + interval '2 days', 'scheduled', null, 2.10, 3.20, null, '{}'),
     ('zz93:f2', 'f', 'esp.1', 'LaLiga', 'Otro', 'Mas', now() + interval '2 days', 'scheduled', null, 1.90, 3.60, null, '{}'),
     ('zz93:f3', 'f', 'esp.1', 'LaLiga', 'Tarde', 'Ya', now() - interval '1 second', 'scheduled', null, 1.90, 3.60, null, '{}');
@@ -42,6 +43,15 @@ begin
   if (select status from bets where id = b1) <> 'void' then raise exception 'FALLO: la apuesta al que gano rondas no se anula'; end if;
   if (select count(*) from ledger where bet_id = b1 and kind = 'devolucion' and amount = 100) <> 1 then raise exception 'FALLO: no se devuelve una vez la anulada'; end if;
   if (select status from bets where id = b2) <> 'open' or (select live_snap from bets where id = b2) is not null then raise exception 'FALLO: la apuesta al que perdio rondas no queda confirmada'; end if;
+
+  -- 4) de 10-8 a 12-10: la misma ventaja, pero el local esta mas cerca de ganar el mapa: la suya se anula, la del visitante sigue
+  perform sync_ex_live_put(sec, '[{"match":"zz93:v4","data":{"k":"s","a":0,"b":0,"bo":3,"ra":10,"rb":8}}]'::jsonb);
+  b8 := (place_live_bet('zz93:v4', '1', 100) ->> 'bet')::bigint;
+  b9 := (place_live_bet('zz93:v4', '2', 100) ->> 'bet')::bigint;
+  update ex_live set data = '{"k":"s","a":0,"b":0,"bo":3,"ra":12,"rb":10}', at = now() + interval '20 seconds' where match_id = 'zz93:v4';
+  if (select status from bets where id = b8) <> 'void' then raise exception 'FALLO: de 10-8 a 12-10 la apuesta al que lidera no se anula'; end if;
+  if (select status from bets where id = b9) <> 'open' or (select live_snap from bets where id = b9) is not null then raise exception 'FALLO: de 10-8 a 12-10 la del visitante no queda confirmada'; end if;
+  if pg_get_functiondef('place_live_bet(text,text,integer,numeric)'::regprocedure) !~ 'from ex_live where match_id = m.id for share' then raise exception 'FALLO: place_live_bet no bloquea la lectura del directo'; end if;
 
   -- 2) el partido acaba con una en revision y otra ya retirada (cash out a la vez)
   perform sync_ex_live_put(sec, '[{"match":"zz93:v2","data":{"k":"s","a":1,"b":0,"bo":3,"ra":3,"rb":2}}]'::jsonb);
@@ -86,5 +96,5 @@ begin
   r := cash_out_quote(b6);
   if not (r->>'ok')::boolean then raise exception 'FALLO: la serie en juego no tiene cash out: %', r; end if;
 
-  raise exception 'PRUEBA SUPERADA: al acabar se devuelve solo lo que sigue abierto y no hay dos cobros de una apuesta; Valorant en directo solo con rondas y se anula si el elegido gana rondas al apostar; apostar bloquea el partido y mira la hora de verdad; sin cash out de un mapa ya perdido';
+  raise exception 'PRUEBA SUPERADA: al acabar se devuelve solo lo que sigue abierto y no hay dos cobros de una apuesta; Valorant en directo solo con rondas, de una sola lectura, y se anula si el elegido tiene mas probabilidad de ganar el mapa en la siguiente (tambien de 10-8 a 12-10); apostar bloquea el partido y mira la hora de verdad; sin cash out de un mapa ya perdido';
 end $$;

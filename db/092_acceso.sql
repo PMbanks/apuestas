@@ -9,7 +9,8 @@
 --    exigen y pasaron) y ningun camino de la API puede tocarla (settings no admite escritura y admin_set no la acepta), asi que no es
 --    explotable hoy; esto hace que no pueda llegar a serlo:
 --      * al cargar este fichero se comprueba que la clave existe y tiene 16 letras o mas (si no, falla entero y no cambia nada);
---      * un disparador impide borrar la fila, cambiarle el nombre o dejarla vacia, null o corta (lo que sea que lo intente).
+--      * un disparador impide borrar la fila, cambiarle el nombre o dejarla vacia, null o corta (lo que sea que lo intente), y otro
+--        impide vaciar settings entera con TRUNCATE (que no pasa por los disparadores de cada fila).
 --    Cambiar la clave sigue siendo posible (update con otra de 16 o mas, y la misma en el secreto SYNC_SECRET de GitHub).
 --
 -- 2) LAS FUNCIONES QUE NOMBRAN A LOS EXCLUIDOS YA NO SE PUEDEN LLAMAR DESDE LA APP. gm_ocultos() (sus ids) y gm_patron_ocultos() (sus
@@ -29,6 +30,7 @@ end $$;
 create or replace function gm_trg_sync_secret() returns trigger
 language plpgsql security definer set search_path = public as $$
 begin
+  if tg_op = 'TRUNCATE' then raise exception 'settings no se puede vaciar: lleva la clave del sincronizador (db/092)'; end if;
   if tg_op = 'DELETE' then
     if old.key = 'sync_secret' then raise exception 'La clave del sincronizador no se puede borrar (db/092)'; end if;
     return old;
@@ -48,6 +50,8 @@ exception when others then null;
 end $$;
 drop trigger if exists gm_sync_secret on settings;
 create trigger gm_sync_secret before insert or update or delete on settings for each row execute function gm_trg_sync_secret();
+drop trigger if exists gm_sync_secret_truncate on settings;
+create trigger gm_sync_secret_truncate before truncate on settings for each statement execute function gm_trg_sync_secret();
 
 -- ---------- 2) los excluidos: las politicas solo preguntan si o no ----------
 -- (gm_oculto(uuid) ya existe desde 086 y contesta si o no)
