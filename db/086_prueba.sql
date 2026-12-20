@@ -31,6 +31,7 @@ declare
     'reactions', 'ruleta_global', 'cs_upgrades', 'cs_owned', 'cos_equip', 'app_time'];
 begin
   perform set_config('gm.fuera', (select string_agg(id::text, ',') from players where excluido), true);
+  perform set_config('gm.patron', gm_patron_ocultos(), true);   -- 092: la app ya no puede llamar a gm_patron_ocultos: se lee antes de cambiar de rol
   -- 1) quien esta fuera
   select string_agg(username, ',' order by username) into t from players where excluido;
   if t is distinct from 'counter,isaac,petyyy,sebas,tony' then raise exception 'FALLO: fuera estan %', t; end if;
@@ -66,7 +67,7 @@ begin
     execute format('select coalesce(jsonb_agg(to_jsonb(x)), ''[]'') from (select * from %I limit 5000) x', t) into j;
     perform pg_temp.limpio(j, 'tabla ' || t);
   end loop;
-  select coalesce(jsonb_agg(body), '[]') into j from chat where player is null and body ~ (select gm_patron_ocultos());
+  select coalesce(jsonb_agg(body), '[]') into j from chat where player is null and body ~ current_setting('gm.patron');
   if jsonb_array_length(j) > 0 then raise exception 'FALLO: el Feed nombra a uno de fuera: %', j; end if;
   reset role;
 
