@@ -136,9 +136,9 @@
     return { n: x.jersey || '', nombre: apellido(a), full: a.displayName || '', pos: x.position?.abbreviation || '', place: parseInt(x.formationPlace) || 0, foto: a.headshot?.href || '', e, x };
   }
   function ficha(p) { return p }
-  function jugadorHtml(p, color, x, y) {
+  function jugadorHtml(p, color, x, y, n) {
     const lt = lum(color) > 0.6 ? '#101216' : '#fff';
-    return `<div class="fp-pl" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%" title="${esc(p.full)}${p.pos ? ' · ' + esc(p.pos) : ''}">
+    return `<div class="fp-pl${n > 4 ? ' jun' : ''}" style="left:${x.toFixed(1)}%;top:${y.toFixed(1)}%;--n:${n}" title="${esc(p.full)}${p.pos ? ' · ' + esc(p.pos) : ''}">
       <span class="fp-d" style="--k:${color};--kt:${lt}">${p.foto ? `<img src="${esc(p.foto)}" alt="" loading="lazy" ${IMG_QUITA}>` : ''}<b>${esc(p.n)}</b>${insignias(p.e)}</span><span class="fp-nm" data-notr>${esc(p.nombre)}</span></div>`;
   }
   const PISTA = '<svg class="fp-pista" viewBox="0 0 68 105" preserveAspectRatio="none" aria-hidden="true"><g fill="none" stroke="rgba(255,255,255,.24)" stroke-width=".35"><rect x="1.2" y="1.2" width="65.6" height="102.6" rx="1"/><path d="M1.2 52.5h65.6"/><circle cx="34" cy="52.5" r="9.15"/><rect x="13.85" y="1.2" width="40.3" height="16.5"/><rect x="24.85" y="1.2" width="18.3" height="5.5"/><path d="M27.56 17.7A9.15 9.15 0 0 0 40.44 17.7"/><rect x="13.85" y="87.3" width="40.3" height="16.5"/><rect x="24.85" y="98.3" width="18.3" height="5.5"/><path d="M27.56 87.3A9.15 9.15 0 0 1 40.44 87.3"/></g><g fill="rgba(255,255,255,.3)"><circle cx="34" cy="52.5" r=".5"/><circle cx="34" cy="11.2" r=".45"/><circle cx="34" cy="93.8" r=".45"/></g></svg>';
@@ -161,7 +161,7 @@
       const pon = (filas, s) => { let h = ''; const K = filas.length - 1;
         filas.forEach((fila, k) => {
           const y0 = 6.8 + (k / K) * 36.8, y = s === 'a' ? y0 : 100 - y0;
-          fila.forEach((p, i) => { const xl = fila.length === 1 ? 50 : 9 + (82 * (i + 0.5)) / fila.length; h += jugadorHtml(p, cols[s], s === 'a' ? 100 - xl : xl, y) });
+          fila.forEach((p, i) => { const xl = fila.length === 1 ? 50 : 9 + (82 * (i + 0.5)) / fila.length; h += jugadorHtml(p, cols[s], s === 'a' ? 100 - xl : xl, y, fila.length) });
         }); return h };
       campo = `<div class="fp-campo">${PISTA}${pon(filasA, 'a')}${pon(filasB, 'b')}</div>`;
     } else {
