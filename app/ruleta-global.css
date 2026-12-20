@@ -63,6 +63,7 @@ html.sin-anim .rg-ov,html.sin-anim .rg-res,html.sin-anim .rg-led,html.sin-anim .
   .rg-x{top:-10px;right:-6px}
   .rg-h{padding:0 40px}
   .rg-nm{font-size:15px}
+  .rg-pin{top:-30px;width:36px;height:50px;margin-left:-18px}
   .rg-gan .av{width:48px;height:48px;font-size:15px}
 }
 /* la fila de Recompensas */

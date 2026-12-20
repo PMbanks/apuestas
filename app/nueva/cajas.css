@@ -210,8 +210,8 @@ html.sin-anim .cj-fd.nuevo .cj-fd-img::before{display:none}
 .cj-fd-img{display:grid;place-items:center;width:100%;aspect-ratio:4/3;background:radial-gradient(closest-side,color-mix(in srgb,var(--c) 30%,transparent),transparent 96%)}
 .cj-fd-img img{width:88%;filter:drop-shadow(0 8px 12px rgba(0,0,0,.45))}
 .cj-fd-img img.foto{width:76%}
-.cj-fd-n{display:flex;flex-direction:column;max-width:100%;margin-top:8px;font:600 13px/1.3 var(--sans);color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.cj-fd-n em{font:500 10px/1.4 var(--mono);font-style:normal;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
+.cj-fd-n{display:block;max-width:100%;margin-top:8px;font:600 13px/1.3 var(--sans);color:var(--soft);white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.cj-fd-n em{display:block;font:500 10px/1.4 var(--mono);font-style:normal;letter-spacing:.12em;text-transform:uppercase;color:var(--mute);overflow:hidden;text-overflow:ellipsis}
 .cj-fd-b{display:flex;align-items:center;gap:7px;margin-top:6px}
 .cj-fd-v{display:flex;align-items:center;font:500 13px var(--mono);color:var(--c)}
 
@@ -1192,3 +1192,9 @@ html.sin-anim .ca .cj-strip.tk-gira::after,html.sin-anim .ca .cj-strip.tk-pop::a
 /* PM 05-11 "quiero verlo fluido": las cartas que no se ven (lista de cajas y lo que trae una caja) no se calculan ni se pintan
    hasta que se acercan a la pantalla. Se ven igual: ninguna pinta nada fuera de su caja (.cj-case ya recorta con overflow:hidden; en .ca-c la sombra de la foto queda dentro). */
 .cj-case,.ca-c{content-visibility:auto;contain-intrinsic-size:auto 240px}
+
+/* Batallas en ventanas medianas (PM 20-12): en una sola fila los jugadores se quedaban sin sitio y se montaban con las cajas */
+@media (min-width:861px) and (max-width:1340px){
+  .cj-bt{grid-template-columns:76px minmax(0,1fr) auto auto;grid-template-areas:"vs vs vs vs" "m cs wh act";row-gap:14px;column-gap:18px}
+  .cj-bt.pide{grid-template-areas:"vs vs vs vs" "m cs wh wh" "act act act act"}
+}

@@ -23,7 +23,7 @@
 .mt:hover{transform:translateY(-2px);box-shadow:0 16px 36px rgba(0,0,0,.28)}
 .mt.live{--k:#ff7a86;--kb:239,91,91;background:radial-gradient(90% 70% at 100% 0%,rgba(239,91,91,.12),transparent 70%),var(--mc)}
 .mt-c{cursor:default}.mt-c:hover{transform:none;box-shadow:0 10px 30px rgba(0,0,0,.18)}
-.mt-wm{position:absolute;z-index:-1;right:-34px;top:62px;width:190px;height:190px;object-fit:contain;opacity:.08;filter:grayscale(1) brightness(1.7);transform:rotate(-8deg);pointer-events:none}
+.mt-wm{display:none;position:absolute;z-index:-1;right:-34px;top:62px;width:190px;height:190px;object-fit:contain;opacity:.08;filter:grayscale(1) brightness(1.7);transform:rotate(-8deg);pointer-events:none}
 .mt-wm.face{border-radius:50%;object-fit:cover;object-position:50% 12%;opacity:.06}
 
 /* la franja de arriba: cuenta atras o en vivo */
@@ -113,10 +113,11 @@
   .mt-grid.uno .mt-band{grid-area:band}.mt-grid.uno .mt-meta{grid-area:meta}
   .mt-grid.uno .mt-m,.mt-grid.uno .mt-legs{grid-area:m;align-self:center;padding:16px 0 18px 22px}
   .mt-grid.uno .mt-eq{grid-template-columns:56px minmax(0,1fr) auto;min-height:60px}
-  .mt-grid.uno .mt-cr{width:56px;height:56px}.mt-grid.uno .mt-cr img{width:40px;height:40px}.mt-grid.uno .mt-cr img.face{width:54px;height:54px}
+  .mt-grid.uno .mt-eq .mt-cr{width:56px;height:56px}.mt-grid.uno .mt-eq .mt-cr img{width:40px;height:40px}.mt-grid.uno .mt-eq .mt-cr img.face{width:54px;height:54px}
   .mt-grid.uno .mt-nm b{font-size:22px}.mt-grid.uno .mt-pts strong{font-size:38px}
   .mt-grid.uno .mt-pk{grid-area:pk;align-self:start;margin:0 0 20px 22px}
   .mt-grid.uno .mt-n{grid-area:n;align-self:center;margin:0;padding:16px 22px 12px 0}
+  .mt-grid.uno .mt-n{grid-template-columns:repeat(2,minmax(0,1fr))}.mt-grid.uno .mt-n .hi{grid-column:1/-1}
   .mt-grid.uno .mt-n div{padding:14px 14px}
   .mt-grid.uno .mt-n b{font-size:20px}.mt-grid.uno .mt-n .hi b{font-size:26px}
   .mt-grid.uno .mt-act{grid-area:act;align-self:start;margin:0;padding:0 22px 20px 0}
@@ -254,3 +255,10 @@ html.sin-anim .mt-pt{animation:none}
 /* PM 01-11: el tiempo que lleva el partido, junto a la liga */
 .mt-lleva{flex:none;margin-left:auto;font:600 12px/1 var(--mono);color:#ffc2c7;white-space:nowrap}
 .mt-lleva+.mt-no{margin-left:0}
+
+/* Tus numeros en ventanas medianas (PM 20-12): la cifra se salia de su casilla */
+@media (min-width:761px) and (max-width:1180px){
+  .mis-tl{padding:14px 14px}
+  .mis-tl .num,.mis-tl.ben .num{font-size:26px}
+  .mis-tl small{white-space:normal}
+}

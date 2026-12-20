@@ -895,7 +895,7 @@ function jugadosHtml() {
   const l = jugados(); if (!l.length) return '';
   if (window.GM_CMB) setTimeout(() => { try { GM_CMB.carga() } catch {} }, 0);   // tus combinadas con cada partido (lo frena combinadas.js: cada 30 s)
   const n = S.soloJug ? l.length : Math.min(l.length, S.jugN || 8), gan = (m, k) => { const [x, y] = String(m.score || '').split(' ')[0].split(':').map(Number); if (!(x >= 0 && y >= 0) || x === y) return ''; return (x > y) === (k === 'home') ? 'w' : 'l' };
-  return `<section class="jug"><div class="day"><b>Ya jugados</b><span>últimos dos días</span><i>${l.length}</i></div>${l.slice(0, n).map((m) => `<button class="jug-r ${jugTono(m)}" data-goto="${m.id}">
+  return `<section class="jug"><div class="day"><b>Ya jugados</b><span>últimos dos días</span><i>${l.length}</i></div>${l.slice(0, n).map((m) => `<button class="jug-r ${jugTono(m)}${/^\d+\W\d+$|^$/.test(String(m.score || '').split(' ')[0]) ? '' : ' txt'}" data-goto="${m.id}">
     <span class="jug-t">${WD(m.at)} ${HM(m.at)}<small>${esc(L[m.lg]?.[0] || '')}</small></span>
     <span class="jug-e ${gan(m, 'home')}">${logo(m, 'a')}<b>${esc(m.a)}</b></span><span class="jug-s">${esc(String(m.score || '').split(' ')[0] || 'final')}</span><span class="jug-e b ${gan(m, 'away')}"><b>${esc(m.b)}</b>${logo(m, 'b')}</span>
     ${jugMio(m)}${jugX(m)}</button>`).join('')}

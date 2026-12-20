@@ -1628,6 +1628,7 @@ html.sin-anim #view.entra .nov-hero,html.sin-anim #view.entra .nov-c{animation:n
 .rd-gt{margin-top:10px;font:13px var(--mono);color:var(--mute)}
 .rd-gt b{font-weight:600;color:var(--ink)}
 .rd-gt .cn{--s:13px}
+@media (max-width:1600px){.rd-ks{grid-template-columns:repeat(3,minmax(0,1fr))}}
 @media (max-width:1180px){.rd-ks{grid-template-columns:repeat(3,minmax(0,1fr))}.rd-2{grid-template-columns:1fr}}
 @media (max-width:860px){
   .rd-ks{grid-template-columns:repeat(2,minmax(0,1fr));gap:22px 14px}

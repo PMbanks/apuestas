@@ -12,7 +12,7 @@
 .rsl .ell{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-width:0}
 
 /* el escudo de fondo, grande y tenue (del C) */
-.rsl-wm{position:absolute;z-index:-1;right:-30px;top:58px;width:180px;height:180px;object-fit:contain;opacity:.09;filter:grayscale(1) brightness(1.7);transform:rotate(-8deg);pointer-events:none}
+.rsl-wm{display:none;position:absolute;z-index:-1;right:-30px;top:58px;width:180px;height:180px;object-fit:contain;opacity:.09;filter:grayscale(1) brightness(1.7);transform:rotate(-8deg);pointer-events:none}
 .rsl-wm.face{border-radius:50%;object-fit:cover;object-position:50% 12%;opacity:.07}
 .rsl-wm.b{right:96px;top:40px;width:130px;height:130px;opacity:.06}
 
