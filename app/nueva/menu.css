@@ -183,7 +183,6 @@ html.sin-anim .pm-hd.anima .pm-menu,html.sin-anim .pm-tt svg{animation:none;tran
 /* Ya jugados sin nada montado (PM 20-12). La lista va al lado de la ficha y se queda estrecha: entonces lo tuyo baja de fila */
 .jug{container-type:inline-size}
 .jug-s{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.jug-mi{grid-column:5}
 @media (min-width:861px){
   @container (max-width:640px){
     .jug-r{grid-template-columns:72px minmax(0,1fr) 68px minmax(0,1fr);row-gap:6px}

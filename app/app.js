@@ -406,7 +406,7 @@ async function sheetData(m, side) {
 }
 const dmy = (t) => `${DD(t)} ${MO(t)}`;
 // PM, 30-10: "VCT China Stage 2" mas corto: fuera los anos y las palabras largas
-const corto = (t) => { const x = String(t || '').replace(/\b20\d\d\b/g, '').replace(/Champions Tour/gi, '').replace(/Group Stage/gi, 'Grupos').replace(/\bStage\s*/gi, 'S').replace(/Qualifiers?/gi, 'Qual').replace(/Season\s*/gi, 'T').replace(/Championship/gi, 'Champ').replace(/\s{2,}/g, ' ').replace(/[\s:·]+$/, '').trim(); return x.length > 28 ? x.slice(0, 27) + '…' : x };
+const corto = (t) => { const x = String(t || '').replace(/\b20\d\d\b/g, '').replace(/Champions Tour/gi, '').replace(/Group Stage/gi, 'Grupos').replace(/\bStage\s*/gi, 'S').replace(/Qualifiers?/gi, 'Qual').replace(/Season\s*/gi, 'T').replace(/Championship/gi, 'Champ').replace(/\s{2,}/g, ' ').replace(/^[\s:·]+|[\s:·]+$/g, '').trim(); return x.length > 28 ? x.slice(0, 27) + '…' : x };
 const res = (r) => `<b class="rs ${r === 'W' ? 'g' : r === 'D' ? 'e' : 'p'}">${r === 'W' ? 'G' : r === 'D' ? 'E' : 'P'}</b>`;
 // PM, 30-10: "que se vean todos los games de cada equipo por temporadas; por defecto solo los ultimos 5 o 6 pero que se pueda
 // expandir, y un popout con toda la info del equipo, fichajes, etc." Lo que no da ninguna fuente gratis no se ensena
@@ -582,7 +582,7 @@ function sheetEsports(m, side, d) {
   let racha = 0; for (const x of h) { if (x.won === h[0]?.won) racha++; else break }
   const nm = side === 'a' ? m.a : m.b, prox = board().filter((x) => x.id !== m.id && (x.a === nm || x.b === nm)).sort((a, b) => Date.parse(a.at) - Date.parse(b.at)).slice(0, 4);
   const h2h = h.filter((x) => String(x.vsId) === String(d.rival));
-  const kpi = [['Últimos ' + h.length, `${w}-${h.length - w}`], ['Victorias', h.length ? Math.round((w / h.length) * 100) + '%' : '·'], ['Racha', h.length ? `${racha} ${h[0].won ? 'ganados' : 'perdidos'}` : '·'], ['Mapas', `${mapsW}-${mapsL}`], ['País', window.GM_EQ && t.loc && GM_EQ.flag(t.loc) ? { html: GM_EQ.flag(t.loc) + esc(GM_EQ.nombrePais(t.loc)) } : t.loc || '·'], ['Siglas', t.acr || '·']];
+  const kpi = [['Últimos ' + h.length, `${w}-${h.length - w}`], ['Victorias', h.length ? Math.round((w / h.length) * 100) + '%' : '·'], ['Racha', h.length ? `${racha} ${h[0].won ? 'ganado' : 'perdido'}${racha === 1 ? '' : 's'}` : '·'], ['Mapas', `${mapsW}-${mapsL}`], ['País', window.GM_EQ && t.loc && GM_EQ.flag(t.loc) ? { html: GM_EQ.flag(t.loc) + esc(GM_EQ.nombrePais(t.loc)) } : t.loc || '·'], ['Siglas', t.acr || '·']];
   let o = shInfoBtn('Todo sobre el equipo') + `<div class="bio">${kpi.map(([k, v]) => `<div><span class="lab">${k}</span><b>${v && v.html != null ? v.html : esc(String(v))}</b></div>`).join('')}</div>`;
   if (h.length) o += `<div class="shs"><span class="lab">Forma</span><span class="fm big">${h.slice(0, 5).reverse().map((x) => res(x.won ? 'W' : 'L')).join('')}</span></div>`;
   if (h2h.length) o += `<div class="shs"><span class="lab">Cara a cara</span>${h2h.map((e) => `<div class="shr">${img(e.logo, 'tl')}<span class="nm">${esc(e.vs)}${e.t ? `<small>${esc(corto(e.t))}</small>` : ''}</span><span class="dt">${e.at ? dmy(Date.parse(e.at)) : ''}</span><span class="mk">${esc(e.score)}</span>${res(e.won ? 'W' : 'L')}</div>`).join('')}</div>`;

@@ -1,0 +1,41 @@
+/* Nombres y titulos enteros (PM 20-12): antes se cortaban con puntos suspensivos; ahora bajan a otra linea.
+   Va el ultimo en index.html. El "body" delante es para ganar a las reglas de cada modulo, tambien a las que cargan despues. */
+body :is(.jug-mi small,.jug-e b,.lgc-n,.fd-b p>small,.td-rs .tx>small,.td-ult>small,.td-tk .t>small,.td-tk .t>b>.nm,.rt>div>strong,.dv-it span>small,
+  .tms .tm>span,.hm>strong,.hm>small,.mv p>span,.rsl-leg div>small,.rsl-leg div>b,.mt-lt b,.mt-lt small,.mt-nm b,.rsl-st>span,.ini-rc-st>span,.rsl-meta .lab.ell,
+  .ini-rc-sm,.ini-rc-h b,.lvc-h>.lvc-lg,.vnt-lg>span,.vnt-pk>span,.cj-fd-n,.cj-fd-n em,.mj-u-n>em,.ct-hr-n>em,.cb-hl>p,.ft-n,header.top>h1,.td-who div>small,.ini-rc-n small,.cj-pl-t>b,.lvc-t>b,.cb-rn>b,.cb-mrn>em){
+  white-space:normal;overflow:visible;text-overflow:clip;-webkit-line-clamp:none;min-width:0;overflow-wrap:break-word;line-height:1.25}
+body .jug-s{overflow:visible}
+/* la liga bajo la hora es lo de menos: dos lineas como mucho */
+body .jug-t small{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;white-space:normal;overflow:hidden;line-height:1.25}
+body .jug-r{grid-template-columns:92px minmax(0,1fr) 72px minmax(0,1fr) 136px}
+body .jug-r.txt{grid-template-columns:92px minmax(0,1fr) auto 136px}
+/* en la tarjeta en vivo la liga baja entera a su fila si no cabe al lado del boton */
+body .lvc-h{flex-wrap:wrap;row-gap:4px}
+@media (min-width:861px){
+  @container (max-width:640px){
+    body .jug-r{grid-template-columns:96px minmax(0,1fr) 72px minmax(0,1fr)}
+    body .jug-r.txt{grid-template-columns:96px minmax(0,1fr) auto}
+  }
+}
+@media (max-width:860px){
+  body .jug-r{grid-template-columns:minmax(0,1fr) 72px minmax(0,1fr)}
+  body .jug-r.txt{grid-template-columns:minmax(0,1fr) auto}
+}
+@media (max-width:560px){
+  body header.top>h1{font-size:18px}
+  body .lvc-t>b{font-size:12px;letter-spacing:-.01em}
+  body .cj-side-n b{flex:none;overflow:visible}
+  body .cj-side-n b,body .cj-pl-t>b{font-size:12px;letter-spacing:-.02em}
+}
+/* logos casi negros (logos.js): sin esto no se ven sobre el fondo oscuro */
+body img.logo-oscuro{background:#e9ecf1;border-radius:26%;padding:2px;box-sizing:border-box}
+/* moviles muy estrechos: que el nombre no se parta a media palabra ni la corona se salga */
+@media (max-width:400px){
+  body .lvc-t{gap:5px}
+  body .lvc-t>img{width:26px;height:26px}
+  body .lvc-t .vn em{font-size:21px}
+  body .lvc-t>b{overflow-wrap:normal;font-size:11px}
+  body .cj-vs{gap:6px}
+  body .cj-side{gap:5px}
+  body .cj-side>.num{font-size:15px}
+}
