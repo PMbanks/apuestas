@@ -9,10 +9,13 @@
 -- para que una ronda que nadie ha vuelto a abrir no deje el rescate bloqueado. Las piezas del inventario no cuentan (como hasta ahora).
 create or replace function claim_rescue() returns int
 language plpgsql security definer set search_path = public as $$
-declare me uuid := auth.uid(); amt int := coalesce((select (value #>> '{}')::int from settings where key = 'rescue_amount'), 100); minas boolean := false;
+declare me uuid := auth.uid(); amt int := coalesce((select (value #>> '{}')::int from settings where key = 'rescue_amount'), 100); minas boolean := false; v_mesa bigint;
 begin
   if me is null or not is_player() then raise exception 'Tienes que entrar primero'; end if;
   perform jg_tick();                                    -- antes del candado: mismo orden que al apostar (ronda y despues jugador)
+  for v_mesa in select m.id from dd_mesa m join dd_jugador j on j.mesa = m.id where j.player = me and m.estado = 'espera' and m.caduca <= jg_ahora() loop
+    perform dd_tick(v_mesa, false);                     -- una mesa caducada DEVUELVE la entrada: se anula antes de mirar el saldo
+  end loop;
   perform pg_advisory_xact_lock(hashtext(me::text));
   if (select coalesce(sum(amount), 0) from ledger where player = me) >= 10 then raise exception 'El rescate es solo si te quedas a cero'; end if;
   if to_regclass('public.jg_minas') is not null then        -- con SQL dinamico: sin la tabla, la consulta ni se prepara
@@ -29,7 +32,7 @@ begin
      or exists (select 1 from jg_carrera_apuestas a join jg_carrera r on r.id = a.ronda where a.player = me and r.estado <> 'pagada')
      or exists (select 1 from bjm_mano h join bjm_ronda r on r.id = h.ronda where h.player = me and r.estado <> 'fin')
      or exists (select 1 from dd_jugador j join dd_mesa m on m.id = j.mesa where j.player = me and not j.fuera and not j.devuelto
-                and (m.estado = 'juego' or (m.estado = 'espera' and m.caduca > jg_ahora())))
+                and m.estado in ('espera', 'juego'))
      or exists (select 1 from cs_battle_seats s join cs_battles b on b.id = s.battle_id where s.player = me and b.status = 'open')
      or exists (select 1 from ct_rondas where lider = me and estado = 'pujas' and cierra > jg_ahora())
      or exists (select 1 from mk_jackpot_ent e join mk_jackpot k on k.id = e.jackpot_id where e.player = me and k.status = 'abierto')
