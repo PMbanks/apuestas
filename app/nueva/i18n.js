@@ -901,6 +901,14 @@
     [/^¿Seguro\? Cobras$/, 'Sure? You get'], [/^, (pierdes|ganas) ([\d.]+)$/, (m, v, n) => `, you ${v === 'pierdes' ? 'lose' : 'win'} ${n}`],
     [/^Cancelar no disponible$/, 'Cancel not available'], [/^Cancelada: cobras$/, 'Cancelled: you get'], [/^· (pierdes|ganas) ([\d.]+)$/, (m, v, n) => `· you ${v === 'pierdes' ? 'lose' : 'win'} ${n}`],
     [/^Cancelada: te devuelvo$/, 'Cancelled: you get back'],
+    // cash out en directo confirmado con la siguiente lectura (db/098)
+    [/^Confirmando marcador ·$/, 'Checking the score ·'], [/^Confirmando el marcador: cobras$/, 'Checking the score: you get'],
+    [/^cuando llegue la siguiente lectura\. Si el marcador cambia, no se cobra y tu apuesta sigue\.$/, 'at the next score update. If the score changes, nothing is paid and your bet stays.'],
+    [/^Confirmado: cobras$/, 'Confirmed: you get'], [/^No se ha cobrado el cash out\.$/, 'Cash out not paid.'], [/^Tu apuesta sigue\.$/, 'Your bet stays.'],
+    [/^Cambió el marcador$/, 'The score changed'], [/^El partido acabó antes de confirmar el marcador$/, 'The match ended before the score could be checked'],
+    [/^No llegó una lectura nueva del marcador$/, 'No new score update arrived'], [/^El marcador ha cambiado lo que vale$/, 'The score changed what it is worth'],
+    [/^No se pudo confirmar el marcador$/, 'The score could not be checked'], [/^La apuesta ya está cerrada$/, 'The bet is already closed'], [/^La combinada ya está cerrada$/, 'The parlay is already closed'],
+    [/^Recarga la página para cancelar en directo$/, 'Reload the page to cancel live'], [/^El partido acaba de empezar: mira otra vez lo que vale$/, 'The match just started: check the value again'],
     // combinadas (30-10 noche, db/029)
     [/^Sueltas$/, 'Singles'], [/^cada una por su lado$/, 'each one on its own'], [/^Combinada$/, 'Parlay'], [/^cuotas multiplicadas, aciertas todas$/, 'odds multiplied, win them all'],
     [/^Cuota de la combinada$/, 'Parlay odds'], [/^Importe de la combinada$/, 'Parlay stake'], [/^Apuestas$/, 'You bet'], [/^Cobrarías si aciertas las (\d+)$/, 'Payout if all $1 win'],

@@ -21,7 +21,7 @@
   const CUP = '<svg class="xv-cup" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 4h8v5a4 4 0 0 1-8 0z"/><path d="M8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8.5 20h7M10 17h4"/></svg>';
   const hash = (s) => { let h = 0; for (let i = 0; i < s.length; i++) h = (h * 31 + s.charCodeAt(i)) | 0; return h + ':' + s.length };
   const saldo = () => { try { return me().s } catch { return null } };
-  const avisa = (html) => { try { if (typeof toast === 'function') toast(html) } catch {} };
+  const avisa = (html, ms) => { try { if (typeof toast === 'function') toast(html, ms) } catch {} };
   const recarga = () => { try { if (typeof refresh === 'function') refresh() } catch {} };
   const aviso = (e) => esc((e && (e.message || e.error_description)) || 'Algo ha fallado').replace(/^.*?: /, (x) => (x.length < 30 ? '' : x));
 
@@ -409,16 +409,49 @@
      Antes de empezar manda el boton de app.js (cancel_bet, devuelve todo). Ya empezado, este: cobras lo que vale tu apuesta
      ahora mismo (lo calcula el servidor con el marcador, menos el margen de la casa; nunca mas de lo que pagaria si gana).
      Aqui solo se pregunta el valor (cada 20 s) y se pide, con confirmacion de dos toques.
+     Con el partido en juego (db/098) pedirlo NO paga: se cobra con la siguiente lectura del marcador, o no se cobra. Mientras tanto
+     se pregunta cada 5 s como va (cash_pendientes); los numeros de las peticiones se guardan por si se cierra la app.
      ===================================================================================================== */
+  const CP = { ids: new Set(), t: null, vivo: false };
+  try { CP.ids = new Set(JSON.parse(localStorage.getItem('gm-cobro') || '[]')) } catch {}
+  const guardaCP = () => { try { localStorage.setItem('gm-cobro', JSON.stringify([...CP.ids])) } catch {} };
+  function programaCP() { if (!CP.t && !CP.vivo && CP.ids.size) CP.t = setTimeout(miraCP, 5000) }
+  function veCP(id) { if (id && !CP.ids.has(id)) { CP.ids.add(id); guardaCP() } programaCP() }
+  function sigueCP(id, v) {
+    veCP(id);
+    avisa(`Confirmando el marcador: cobras <b>${N(v)}</b> <span>cuando llegue la siguiente lectura. Si el marcador cambia, no se cobra y tu apuesta sigue.</span>`, 7000);
+  }
+  function textoCP(x) {
+    if (x.estado === 'cobrado') return `Confirmado: cobras <b>${N(x.value)}</b> · ${x.value >= x.stake ? 'ganas' : 'pierdes'} ${N(Math.abs(x.value - x.stake))}`;
+    const sigue = /ya está cerrada/.test(x.why || '') ? '' : ' <span>Tu apuesta sigue.</span>';
+    return `<b>No se ha cobrado el cash out.</b>${sigue}<br><span>${esc(x.why || '')}</span>`;
+  }
+  async function miraCP() {
+    CP.t = null; CP.vivo = true;
+    try {
+      const pedidas = [...CP.ids];   // solo las de antes de preguntar: una pedida mientras llega la respuesta no sale en ella
+      const l = new Map(((await rpc('cash_pendientes')) || []).map((x) => [x.id, x])), fin = [];
+      for (const id of pedidas) { const x = l.get(id); if (x && x.estado === 'espera') continue; CP.ids.delete(id); if (x) fin.push(x) }
+      guardaCP();
+      if (fin.length) {
+        avisa(fin.map(textoCP).join('<br>'), 7000);
+        CO.sure = null; recarga(); await cargaCO(true); rev(); window.dispatchEvent(new Event('gm:cobro'));
+      }
+    } catch (e) { if (noEsta(e)) { CP.ids.clear(); guardaCP() } }
+    CP.vivo = false; programaCP();
+  }
+  window.GM_COBRO = { sigue: sigueCP, ve: veCP };
+  programaCP();
   const CO = { t: 0, q: new Map(), vivo: false, off: 0, sure: null, busy: false };
   async function cargaCO(forzar) {
     if (CO.vivo || Date.now() < CO.off || (!forzar && Date.now() - CO.t < 20e3)) return;
     CO.vivo = true;
-    try { const l = await rpc('cash_out_quotes'); CO.q = new Map((l || []).map((x) => [x.bet, x])); CO.t = Date.now() }
+    try { const l = await rpc('cash_out_quotes'); CO.q = new Map((l || []).map((x) => [x.bet, x])); CO.t = Date.now(); for (const x of l || []) if (x.pide) veCP(x.pide.id) }
     catch (e) { CO.off = Date.now() + (noEsta(e) ? 30 : 2) * 60e3; CO.t = Date.now() }
     CO.vivo = false; rev();
   }
   function botonCO(id, qt) {
+    if (qt.pide) { const sig = `${id}|pide|${qt.pide.value}`; return { sig, html: `<button class="xc-btn off" disabled data-bet="${id}" data-sig="${sig}">Confirmando marcador · <b>${N(qt.pide.value)}</b>${coin()}</button>` } }
     if (!qt.ok) return { sig: `${id}|no|${qt.why || ''}`, html: `<button class="xc-btn off" disabled data-bet="${id}" data-sig="${esc(`${id}|no|${qt.why || ''}`)}" title="${esc(qt.why || '')}">Cancelar no disponible</button>` };
     const sure = CO.sure && CO.sure.bet === id, v = qt.value, dif = v - qt.stake, sig = `${id}|${v}|${sure ? 1 : 0}`;
     const txt = sure ? `¿Seguro? Cobras <b>${N(v)}</b>${coin()}<span>, ${dif < 0 ? 'pierdes' : 'ganas'} ${N(Math.abs(dif))}</span>`
@@ -470,9 +503,12 @@
     }
     const qt = CO.q.get(id); CO.busy = true;
     try {
-      const r = await rpc('cash_out', { p_bet: id, p_min: qt ? qt.value : null });
-      avisa(`Cancelada: cobras <b>${N(r.value)}</b> · ${r.beneficio >= 0 ? 'ganas' : 'pierdes'} ${N(Math.abs(r.beneficio))}`);
-      CO.q.delete(id); recarga();
+      const r = await rpc('cash_out', { p_bet: id, p_min: qt ? qt.value : null, p_espera: true });
+      if (r.pendiente) { CO.q.set(id, { ...qt, pide: { id: r.id, value: r.value } }); sigueCP(r.id, r.value) }
+      else {
+        avisa(`Cancelada: cobras <b>${N(r.value)}</b> · ${r.beneficio >= 0 ? 'ganas' : 'pierdes'} ${N(Math.abs(r.beneficio))}`);
+        CO.q.delete(id); recarga();
+      }
     } catch (e) { avisa(aviso(e)) }
     CO.sure = null; CO.busy = false; await cargaCO(true); rev();
   }

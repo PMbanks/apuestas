@@ -2125,7 +2125,7 @@ function updStake() {
   document.querySelectorAll('[data-stake]').forEach((e) => { const v = e.dataset.stake; e.classList.toggle('on', v === 'all' ? S.stake >= me().s : +v === S.stake) });
 }
 let tt;
-function toast(html) { const t = document.getElementById('toast'); t.innerHTML = html; if (window.GM_LANG) GM_LANG.traduce(t); t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), 2800) }
+function toast(html, ms) { const t = document.getElementById('toast'); t.innerHTML = html; if (window.GM_LANG) GM_LANG.traduce(t); t.classList.add('on'); clearTimeout(tt); tt = setTimeout(() => t.classList.remove('on'), ms || 2800) }
 const errMsg = (e) => esc((e && (e.message || e.error_description)) || 'Algo ha fallado').replace(/^.*?: /, (x) => (x.length < 30 ? '' : x));
 // 02-12 (lag): antes cada pulso, cada accion y cada modulo lanzaban su propia carga entera (9 peticiones y un repintado) y se pisaban.
 // Ahora va una a la vez; lo que se pide mientras tanto se junta en UNA carga mas, que empieza al acabar la que va (asi trae lo de despues

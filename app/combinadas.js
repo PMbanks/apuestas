@@ -18,11 +18,13 @@
   async function cargaCQ(forzar) {
     if (CQ.vivo || (!forzar && Date.now() - CQ.t < 20e3)) return;
     CQ.vivo = true;
-    try { const { data, error } = await db.rpc('combo_cash_quotes'); if (error) throw error; CQ.q = new Map((data || []).map((x) => [x.combo, x])) } catch { }
+    try { const { data, error } = await db.rpc('combo_cash_quotes'); if (error) throw error; CQ.q = new Map((data || []).map((x) => [x.combo, x])); for (const x of data || []) if (x.pide) g(() => GM_COBRO.ve(x.pide.id)) } catch { }
     CQ.t = Date.now(); CQ.vivo = false; pinta(true);
   }
   function botonCQ(c) {
-    const q = CQ.q.get(c.id); if (!q || q.mode === 'pre') return '';
+    const q = CQ.q.get(c.id); if (!q) return '';
+    if (q.pide) return `<button class="xc-btn off" disabled>Confirmando marcador · <b>${N(q.pide.value)}</b>${coin()}</button>`;   // db/098
+    if (q.mode === 'pre') return '';
     if (!q.ok) return `<button class="xc-btn off" disabled title="${esc(q.why || '')}">Cancelar no disponible</button>`;
     const sure = CQ.sure === c.id, dif = q.value - c.stake;
     return `<button class="xc-btn ${sure ? 'sure' : ''} ${dif < 0 ? 'neg' : 'pos'}" data-cmb-co="${c.id}" data-v="${q.value}">${sure ? `¿Seguro? Cobras <b>${N(q.value)}</b>${coin()}<span>, ${dif < 0 ? 'pierdes' : 'ganas'} ${N(Math.abs(dif))}</span>` : `Cancelar · cobras <b>${N(q.value)}</b>${coin()}`}</button>`;
@@ -154,13 +156,17 @@
     C.busy = false; await carga(true); g(() => refresh());
   }, true);
   window.addEventListener('gm:combo', () => carga(true));
+  window.addEventListener('gm:cobro', () => { carga(true); cargaCQ(true) });   // db/098: se ha confirmado (o no) un cash out
   document.addEventListener('click', async (e) => {
     const b = e.target.closest('[data-cmb-co]'); if (!b) return;
     e.stopPropagation(); e.preventDefault();
     const id = +b.dataset.cmbCo; if (CQ.busy) return;
     if (CQ.sure !== id) { CQ.sure = id; pinta(true); setTimeout(() => { if (CQ.sure === id) { CQ.sure = 0; pinta(true) } }, 6000); return }
     CQ.sure = 0; CQ.busy = true; pinta(true);
-    try { const { data, error } = await db.rpc('combo_cash_out', { p_id: id, p_min: +b.dataset.v }); if (error) throw error; g(() => toast(`Combinada cancelada: cobras <b>${N(data.value)}</b>`)) }
+    try {
+      const { data, error } = await db.rpc('combo_cash_out', { p_id: id, p_min: +b.dataset.v, p_espera: true }); if (error) throw error;
+      if (data.pendiente) g(() => GM_COBRO.sigue(data.id, data.value)); else g(() => toast(`Combinada cancelada: cobras <b>${N(data.value)}</b>`));
+    }
     catch (err) { const t = String((err && err.message) || ''); g(() => toast(esc(!t || /Failed to fetch|NetworkError/i.test(t) ? 'Sin conexión: no se ha cancelado' : t.replace(/^(Error|P0001):\s*/i, '')))) }
     CQ.busy = false; await carga(true); await cargaCQ(true); g(() => refresh());
   }, true);
