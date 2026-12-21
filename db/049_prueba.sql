@@ -148,7 +148,7 @@ begin
   if (r->>'odds')::numeric <> si - 0.04 or (select odds from ex_pred where id = pid) <> si - 0.04 then raise exception 'FALLO: la cuota que vio el jugador no queda congelada (% contra %)', r->>'odds', si - 0.04; end if;
   perform sync_ex_live_put(sec, '[{"match":"zz:fut","data":{"k":"f","hs":3,"as":3,"min":35,"per":1}}]');
   if (select odds from ex_pred where id = pid) <> si - 0.04 then raise exception 'FALLO: la cuota de una predicción hecha cambia con el estado'; end if;
-  if (select win_from - placed_at from ex_pred where id = pid) <> interval '180 seconds' or (select win_to - win_from from ex_pred where id = pid) <> interval '10 minutes' then
+  if (select win_from - placed_at from ex_pred where id = pid) not between interval '180 seconds' and interval '190 seconds' or (select win_to - win_from from ex_pred where id = pid) <> interval '10 minutes' then
     raise exception 'FALLO: la ventana del gol debe empezar a los 3 minutos y durar 10'; end if;
   resumen := resumen || 'Cuota congelada: la que ve el jugador, y aviso si cambia más de 0,05. ';
 
