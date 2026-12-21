@@ -25,7 +25,7 @@
     const q = CQ.q.get(c.id); if (!q) return '';
     if (q.pide) return `<button class="xc-btn off" disabled>Confirmando marcador · <b>${N(q.pide.value)}</b>${coin()}</button>`;   // db/098
     if (q.mode === 'pre') return '';
-    if (!q.ok) return `<button class="xc-btn off" disabled title="${esc(q.why || '')}">Cancelar no disponible</button>`;
+    if (!q.ok) return `<button class="xc-btn off" disabled title="${esc(q.why || '')}">${/CS2/.test(q.why || '') ? esc(q.why) : 'Cancelar no disponible'}</button>`;
     const sure = CQ.sure === c.id, dif = q.value - c.stake;
     return `<button class="xc-btn ${sure ? 'sure' : ''} ${dif < 0 ? 'neg' : 'pos'}" data-cmb-co="${c.id}" data-v="${q.value}">${sure ? `¿Seguro? Cobras <b>${N(q.value)}</b>${coin()}<span>, ${dif < 0 ? 'pierdes' : 'ganas'} ${N(Math.abs(dif))}</span>` : `Cancelar · cobras <b>${N(q.value)}</b>${coin()}`}</button>`;
   }

@@ -908,6 +908,7 @@
     [/^Cambió el marcador$/, 'The score changed'], [/^El partido acabó antes de confirmar el marcador$/, 'The match ended before the score could be checked'],
     [/^No llegó una lectura nueva del marcador$/, 'No new score update arrived'], [/^El marcador ha cambiado lo que vale$/, 'The score changed what it is worth'],
     [/^No se pudo confirmar el marcador$/, 'The score could not be checked'], [/^La apuesta ya está cerrada$/, 'The bet is already closed'], [/^La combinada ya está cerrada$/, 'The parlay is already closed'],
+    [/^En CS2 no se cancela en directo$/, 'No live cash out in CS2'],
     [/^Recarga la página para cancelar en directo$/, 'Reload the page to cancel live'], [/^El partido acaba de empezar: mira otra vez lo que vale$/, 'The match just started: check the value again'],
     // combinadas (30-10 noche, db/029)
     [/^Sueltas$/, 'Singles'], [/^cada una por su lado$/, 'each one on its own'], [/^Combinada$/, 'Parlay'], [/^cuotas multiplicadas, aciertas todas$/, 'odds multiplied, win them all'],

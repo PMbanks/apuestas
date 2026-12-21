@@ -452,7 +452,7 @@
   }
   function botonCO(id, qt) {
     if (qt.pide) { const sig = `${id}|pide|${qt.pide.value}`; return { sig, html: `<button class="xc-btn off" disabled data-bet="${id}" data-sig="${sig}">Confirmando marcador · <b>${N(qt.pide.value)}</b>${coin()}</button>` } }
-    if (!qt.ok) return { sig: `${id}|no|${qt.why || ''}`, html: `<button class="xc-btn off" disabled data-bet="${id}" data-sig="${esc(`${id}|no|${qt.why || ''}`)}" title="${esc(qt.why || '')}">Cancelar no disponible</button>` };
+    if (!qt.ok) return { sig: `${id}|no|${qt.why || ''}`, html: `<button class="xc-btn off" disabled data-bet="${id}" data-sig="${esc(`${id}|no|${qt.why || ''}`)}" title="${esc(qt.why || '')}">${/CS2/.test(qt.why || '') ? esc(qt.why) : 'Cancelar no disponible'}</button>` };   // CS2 (db/099): el motivo a la vista, en el movil no hay title
     const sure = CO.sure && CO.sure.bet === id, v = qt.value, dif = v - qt.stake, sig = `${id}|${v}|${sure ? 1 : 0}`;
     const txt = sure ? `¿Seguro? Cobras <b>${N(v)}</b>${coin()}<span>, ${dif < 0 ? 'pierdes' : 'ganas'} ${N(Math.abs(dif))}</span>`
       : `Cancelar · cobras <b>${N(v)}</b>${coin()}`;
