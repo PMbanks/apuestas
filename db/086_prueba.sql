@@ -1,6 +1,6 @@
 -- Prueba de db/086_excluidos.sql, para el editor SQL de Supabase. Va DESPUES de 086.
 -- Todo dentro de un bloque que acaba en error A PROPOSITO, asi que no queda nada. Comprueba con la base de verdad:
---  1) fuera estan exactamente sebas, petyyy, tony, isaac y counter, y sus cuentas de Supabase estan baneadas.
+--  1) fuera estan exactamente sebas, tony, isaac y counter (petyyy readmitido a proposito), y sus cuentas de Supabase estan baneadas.
 --  2) como PM: get_state, get_extras, get_retos, bets_page, rankings y ultimas jugadas, ruleta global y lo que la app lee directo
 --     de las tablas (Feed, ruleta de premios, drops, batallas...) no traen ni un id de los cinco.
 --  3) como Tony: is_player es falso, get_state y apostar dan error, gm_pre_request da "Esta cuenta no tiene acceso", no lee ninguna
@@ -34,7 +34,7 @@ begin
   perform set_config('gm.patron', gm_patron_ocultos(), true);   -- 092: la app ya no puede llamar a gm_patron_ocultos: se lee antes de cambiar de rol
   -- 1) quien esta fuera
   select string_agg(username, ',' order by username) into t from players where excluido;
-  if t is distinct from 'counter,isaac,petyyy,sebas,tony' then raise exception 'FALLO: fuera estan %', t; end if;
+  if t is distinct from 'counter,isaac,sebas,tony' then raise exception 'FALLO: fuera estan %', t; end if;
   begin
     select count(*) into n from auth.users u join players p on p.id = u.id where p.excluido and u.banned_until > now();
     if n <> 5 then raise exception 'FALLO: cuentas baneadas en auth.users: % de 5', n; end if;
@@ -102,7 +102,7 @@ begin
   if t is not null then raise exception 'FALLO: sin search_path visibles: % (select gm_visibles_rehacer())', t; end if;
 
   -- 5) deshacer
-  update players set excluido = false where username in ('sebas', 'petyyy', 'tony', 'isaac', 'counter');
+  update players set excluido = false where username in ('sebas', 'tony', 'isaac', 'counter');
   perform pg_temp.yo(tony);
   if not is_player() then raise exception 'FALLO: al deshacer Tony no vuelve'; end if;
   perform get_state();
@@ -110,5 +110,5 @@ begin
   if jsonb_array_length(get_state() -> 'players') <> (select count(*) from players) then raise exception 'FALLO: al deshacer no vuelven todos'; end if;
   perform pg_temp.yo(null);
 
-  raise exception 'PRUEBA SUPERADA: fuera sebas, petyyy, tony, isaac y counter; nadie los ve, no entran ni mueven dinero, y se deshace con una linea';
+  raise exception 'PRUEBA SUPERADA: fuera sebas, tony, isaac y counter; nadie los ve, no entran ni mueven dinero, y se deshace con una linea';
 end $$;

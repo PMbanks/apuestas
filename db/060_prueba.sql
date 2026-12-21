@@ -38,7 +38,7 @@ begin
   end if;
 end $f$;
 do $$
-declare jug uuid[] := array(select id from players order by created_at, id limit 5); a uuid; b uuid; c uuid; d uuid; e uuid;
+declare jug uuid[] := array(select id from players where not excluido order by created_at, id limit 5); a uuid; b uuid; c uuid; d uuid; e uuid;
   v0 bigint; sec text; r jsonb; n int; k1 constant text := 'BPkeyAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA'; k2 constant text := 'authAAAAAAAAAAAA';
   ea text := 'https://fcm.googleapis.com/fcm/send/zz060-a'; ea2 text := 'https://fcm.googleapis.com/fcm/send/zz060-a2'; eb text := 'https://updates.push.services.mozilla.com/wpush/v2/zz060-b';
   eb2 text := 'https://updates.push.services.mozilla.com/wpush/v2/zz060-b2'; ec text := 'https://web.push.apple.com/zz060-c'; ed text := 'https://fcm.googleapis.com/fcm/send/zz060-d';
