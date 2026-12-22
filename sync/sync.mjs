@@ -25,11 +25,13 @@ const SOCCER = [
 const SOCCER_PAST = 3 * DAY, SOCCER_AHEAD = 10 * DAY, UFC_AHEAD = 70 * DAY;
 const MARGIN = 1.06;
 
-const getJson = async (url, headers = {}) => {
+const NO_EXISTE = Symbol('no existe');
+const getJson = async (url, headers = {}, noExiste = null) => {
   for (let i = 0; i < 3; i++) {
     try {
       const r = await fetch(url, { headers: { ...UA, ...headers } });
-      if (r.ok) return await r.json();
+      if (r.status === 404 || (noExiste && r.status === 204)) return noExiste;
+      if (r.ok) return (await r.json()) ?? noExiste;
       if (r.status < 500 && r.status !== 429) return null;
     } catch {}
     await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
@@ -620,17 +622,17 @@ const rpc = async (fn, args) => {
   return t ? JSON.parse(t) : null;
 };
 
-// Solo se confirma la caducidad si el proveedor devuelve ese partido con su estado y su hora.
+// La ausencia del marcador requiere consultar la ficha por ID antes de confirmar la caducidad.
 // Los resultados recuperados y los cambios de hora se guardan por el camino habitual.
 async function revisaVencidos(ctxNba) {
   const pendientes = await rpc('sync_vencidos', { p_secret: SECRET });
   const revisados = [], cambios = [], panda = new Map(), espn = new Map();
   const diaEspn = new Intl.DateTimeFormat('sv-SE', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' });
   const ymd = (t) => new Date(t).toISOString().slice(0, 10).replace(/-/g, '');
+  const visto = (p) => revisados.push({ id: p.id, starts_at: p.starts_at, updated_at: p.updated_at });
   const apunta = (p, row, estado) => {
     if (!row || row.id !== p.id || row.status !== estado) return;
     if (estado === 'final' || estado === 'canceled' || Date.parse(row.starts_at) !== Date.parse(p.starts_at)) cambios.push(row);
-    else revisados.push({ id: p.id, starts_at: p.starts_at, updated_at: p.updated_at });
   };
   for (const p of pendientes) {
     const ps = /^ps:(valorant|csgo):(\d+)$/.exec(p.id);
@@ -644,46 +646,73 @@ async function revisaVencidos(ctxNba) {
     if (!espn.has(consulta)) espn.set(consulta, new Map());
     espn.get(consulta).set(p.id, p);
   }
-  const ids = [...panda.keys()];
-  for (let i = 0; PS && i < ids.length; i += 50) {
-    const lote = ids.slice(i, i + 50);
-    const ms = await getJson(`https://api.pandascore.co/matches?filter[id]=${lote.join(',')}&per_page=50`, { authorization: `Bearer ${PS}` });
-    if (!Array.isArray(ms)) continue;
-    for (const m of ms) {
-      const p = panda.get(String(m?.id));
-      if (!p || !lote.includes(String(m.id))) continue;
-      const game = p.id.split(':')[1], row = filaEsports(game, m, Date.parse(m.begin_at || m.scheduled_at));
-      if (m.status === 'canceled') apunta(p, row, 'canceled');
-      else if (m.status === 'finished' && m.winner_id != null && Object.values(row?.details.ids || {}).includes(m.winner_id)) apunta(p, row, 'final');
-      else if (m.winner_id == null && m.end_at == null && ['not_started', 'running'].includes(m.status)) apunta(p, row, m.status === 'running' ? 'live' : 'scheduled');
+  if (PS) for (const [id, p] of panda) {
+    const m = await getJson(`https://api.pandascore.co/matches/${id}`, { authorization: `Bearer ${PS}` }, NO_EXISTE);
+    if (m === NO_EXISTE || (Array.isArray(m) && !m.length)) { visto(p); continue; }
+    if (m?.error || String(m?.id) !== id || [m.opponents, m.results, m.games, m.streams_list].some((x) => x != null && !Array.isArray(x))) continue;
+    const sinJugar = ['not_started', 'postponed'].includes(m.status) && m.winner_id == null && m.end_at == null && !m.forfeit
+      && !m.results?.some((r) => Number(r?.score) > 0) && !m.games?.some((g) => g?.winner?.id != null || ['running', 'finished'].includes(g?.status));
+    const inicio = Date.parse(m.begin_at), programado = Date.parse(m.scheduled_at);
+    const t = sinJugar && !(inicio > NOW) && programado > NOW ? programado : Date.parse(m.begin_at || m.scheduled_at);
+    if (sinJugar && (t === Date.parse(p.starts_at) || (m.status === 'postponed' && m.begin_at === null && m.scheduled_at === null))) {
+      visto(p); continue;
     }
+    const row = filaEsports(p.id.split(':')[1], m, t);
+    if (m.status === 'canceled') apunta(p, row, 'canceled');
+    else if (m.status === 'finished' && row?.winner && Object.values(row.details.ids).includes(m.winner_id)) apunta(p, row, 'final');
+    else if (sinJugar) apunta(p, row, 'scheduled');
+    else if (m.status === 'running' && m.winner_id == null && m.end_at == null) apunta(p, row, 'live');
   }
   for (const [consulta, grupo] of espn) {
-    const d = await getJson(`https://site.api.espn.com/apis/site/v2/sports/${consulta}`);
-    if (!Array.isArray(d?.events)) continue;
+    const base = 'https://site.api.espn.com/apis/site/v2/sports/';
+    const ruta = consulta.split('/scoreboard?')[0], mma = ruta.startsWith('mma/');
+    const d = await getJson(base + consulta);
+    if (d?.error || !Array.isArray(d?.events)) continue;
     const ligaId = (d.leagues?.[0]?.logos?.[0]?.href || '').match(/\/(\d+)\.png/)?.[1];
-    const basket = [], estados = new Map();
-    for (const e of d.events) {
-      if (consulta.startsWith('mma/')) {
-        const filas = filasUfc([e]);
-        for (const c of e.competitions || []) {
-          const id = `espn:ufc:${c.id}`, p = grupo.get(id);
-          if (p) apunta(p, filas.find((r) => r.id === id), estadoEspn(c));
+    const basket = [], estados = new Map(), fichas = new Map();
+    for (const [id, p] of grupo) {
+      const partido = id.split(':').pop(), mismaCompeticion = (c) => String(c?.id) === partido;
+      let e = d.events.find((x) => mma ? Array.isArray(x?.competitions) && x.competitions.some(mismaCompeticion) : String(x?.id) === partido);
+      let c = mma ? e?.competitions.find(mismaCompeticion) : e?.competitions?.[0];
+      if (!e || estadoEspn(c) === 'scheduled') {
+        const event = mma ? e?.id || p.espn_event || partido : partido;
+        const url = `${base}${ruta}/summary?event=${encodeURIComponent(event)}`;
+        if (!fichas.has(url)) fichas.set(url, await getJson(url, {}, NO_EXISTE));
+        const ficha = fichas.get(url), h = ficha?.header;
+        if (ficha?.error || (h?.id != null && String(h.id) !== String(event))) continue;
+        // El resumen de UFC consulta la cartelera: si falta, el combate puede haberse movido a otra.
+        if (!e && !mma && (ficha === NO_EXISTE || (Array.isArray(ficha) && !ficha.length)
+          || (Array.isArray(h?.competitions) && !h.competitions.length))) {
+          visto(p); continue;
         }
-        continue;
+        if (!Array.isArray(h?.competitions)) continue;
+        c = h.competitions.find(mismaCompeticion);
+        if (!c) continue;
+        e = { ...h, id: String(event), competitions: mma ? h.competitions : [c] };
       }
-      const c = e.competitions?.[0], liga = consulta.startsWith('soccer/') ? decodeURIComponent(consulta.split('/')[1]) : 'nba';
-      const id = `espn:${liga}:${e.id}`, p = grupo.get(id), estado = estadoEspn(c);
-      if (!p || !estado || !Number.isFinite(Date.parse(c?.date || e.date))) continue;
-      if (estado === 'final' && !['home', 'away'].every((lado) => {
+      const estado = estadoEspn(c), t = Date.parse(c?.date || e.date);
+      if (!estado || !Number.isFinite(t) || (c.competitors != null && !Array.isArray(c.competitors))) continue;
+      if (estado === 'scheduled') {
+        if (c.competitors?.some((x) => x?.winner === true || Number(x?.score) > 0)) continue;
+        if (t === Date.parse(p.starts_at)) { visto(p); continue; }
+      }
+      if (!c.competitors) continue;
+      if (estado === 'final' && mma && c.competitors.filter((x) => x?.winner === true).length !== 1) continue;
+      if (estado === 'final' && !mma && !['home', 'away'].every((lado) => {
         const score = c.competitors?.find((x) => x.homeAway === lado)?.score;
         return score != null && String(score).trim() !== '' && Number.isFinite(Number(score));
       })) continue;
-      if (liga === 'nba') { basket.push(e); estados.set(id, estado); }
-      else apunta(p, filaFutbol(liga, p.league_name, ligaId, e), estado);
+      if (estado === 'scheduled' && /POSTPONED/.test(c.status.type.name || '')) {
+        const programado = { ...c, status: { type: { state: 'pre', completed: false } } };
+        e = { ...e, competitions: e.competitions.map((x) => x === c ? programado : x) };
+      }
+      if (mma) apunta(p, filasUfc([e]).find((r) => r.id === id), estado);
+      else if (p.sport === 'b') { basket.push(e); estados.set(id, estado); }
+      else apunta(p, filaFutbol(p.league, p.league_name, ligaId, e), estado);
     }
     if (basket.length) {
-      for (const row of await nba(ctxNba, basket)) apunta(grupo.get(row.id), row, estados.get(row.id));
+      const ctx = { ...ctxNba, getJson: async (url) => fichas.has(url) ? fichas.get(url) : ctxNba.getJson(url) };
+      for (const row of await nba(ctx, basket)) apunta(grupo.get(row.id), row, estados.get(row.id));
     }
   }
   for (let i = 0; i < cambios.length; i += 100) await rpc('sync_push', { p_secret: SECRET, p_rows: cambios.slice(i, i + 100) });
@@ -692,8 +721,10 @@ async function revisaVencidos(ctxNba) {
 
 function estadoEspn(c) {
   const st = c?.status?.type;
-  if (/CANCELED|POSTPONED|ABANDONED|FORFEIT/.test(st?.name || '')) return 'canceled';
+  if (/CANCELED|ABANDONED|FORFEIT/.test(st?.name || '')) return 'canceled';
   if (st?.state === 'post' && st.completed === true) return 'final';
+  if (/POSTPONED/.test(st?.name || '') && st.completed === false) return 'scheduled';
+  if (/POSTPONED|SUSPENDED|DELAYED/.test(st?.name || '')) return null;
   if (st?.completed === false && ['pre', 'in'].includes(st.state)) return st.state === 'in' ? 'live' : 'scheduled';
   return null;
 }
