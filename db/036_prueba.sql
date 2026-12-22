@@ -75,6 +75,7 @@ begin
   r := place_bet('zz:f1', '1', 100); b_1 := (r->>'bet')::bigint;
   if (r->>'odds')::numeric <> 2.80 then raise exception 'FALLO: el 1 con la mejora del 40 %% deberia ser 2,80 y es %', r->>'odds'; end if;
   delete from ex_boosts where match_id = 'zz:f1';
+  update bets set boost = null where id = b_1;                               -- 103: con una mejorada abierta no se podrian cubrir todos los resultados, y aqui se prueban todos los mercados
   r := place_bet('zz:f1', 'U2.5', 100); b_u25 := (r->>'bet')::bigint;
   r := place_bet('zz:f1', 'GG', 200); b_gg := (r->>'bet')::bigint;
   r := place_bet('zz:f1', 'NG', 100); b_ng := (r->>'bet')::bigint;

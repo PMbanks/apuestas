@@ -23,6 +23,7 @@
 //   delante). Clasificacion y sprint, igual con menos ruido. Campeonatos: se simulan las carreras que quedan sumando a los puntos de hoy.
 //   Cuota = 1 / (probabilidad * 1,06), el margen de la casa de sync.mjs, y luego el +5 % (sube) que PM pidio; minimo 1,03 y maximo
 //   150 (60 en podio, top 10, vuelta rapida y abandono). La semilla es fija por sesion y parrilla: la cuota solo cambia si cambian los datos.
+import { justa } from './cuotas.mjs';
 import fs from 'node:fs';
 import os from 'node:os';
 import path from 'node:path';
@@ -236,7 +237,7 @@ export function simulaCampeonato(lineup, st, pdnf, restantes, ptsP, ptsE, semill
 export function cuota(p, { sube = (x) => Math.round(x * 105) / 100, min = 0.004, maxP = 0.97, tope = 150 } = {}) {
   if (!(p >= min) || p > maxP) return null;
   const o = sube(1 / (p * MARGEN));
-  return r2(Math.min(tope, Math.max(1.03, o)));
+  return r2(Math.min(tope, justa(p), Math.max(1.03, o)));                      // nunca por encima de la justa: ni con el minimo ni con el redondeo (cuotas.mjs)
 }
 
 // ---------- resultado ----------

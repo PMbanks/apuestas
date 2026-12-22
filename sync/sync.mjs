@@ -9,6 +9,7 @@ import { equiposExtra } from './equipos-extra.mjs';
 import { nba, liveNba } from './nba.mjs';                                               // NBA (db/039_nba.sql)
 import { f1, anulaF1 } from './f1.mjs';
 import { entero, estadoEspn, estadoFila, cierrePanda, sinGanadorUfc } from './resultado.mjs';   // cuando se da por acabado o anulado un partido
+import { sinGananciaSegura } from './cuotas.mjs';                                    // ninguna combinacion de lados gana siempre
 import { cierraRapido } from './cierre-rapido.mjs';                                 // paga Valorant y CS2 al acabar, sin esperar a la pasada siguiente                                                // Formula 1 (db/052_f1.sql)
 
 const SB = process.env.SUPABASE_URL, ANON = process.env.SUPABASE_ANON_KEY, SECRET = process.env.SYNC_SECRET, PS = process.env.PANDASCORE_KEY;
@@ -629,6 +630,9 @@ const rpc = async (fn, args) => {
   return t ? JSON.parse(t) : null;
 };
 
+// las cuotas de una fila, ya sin ganancia segura. Si no se pudieran comprobar, el partido va sin cuotas nuevas (la base deja las que tenia)
+const segura = (r) => { try { return sinGananciaSegura(r) } catch (e) { console.log('cuotas sin comprobar:', r.id, e.message || e); return { ...r, odds_1: null, odds_x: null, odds_2: null, odds_mk: null } } };
+
 // Solo caduca (y se devuelve) lo que la ficha del propio partido da por pendiente, sin aplazar y a la misma hora. Si la ficha falta,
 // falla, esta a medias o dice que esta aplazado, el partido sigue abierto y sale en el registro.
 // Los resultados recuperados y los cambios de hora se guardan por el camino habitual.
@@ -682,11 +686,14 @@ async function revisaVencidos(ctxNba) {
       let c = mma ? e?.competitions.find(mismaCompeticion) : e?.competitions?.[0];
       const aplazado = estadoEspn(c) === 'aplazado';
       if (!e || aplazado || estadoEspn(c) === 'scheduled') {
-        const event = mma ? e?.id || p.espn_event || partido : partido;
-        const url = `${base}${ruta}/summary?event=${encodeURIComponent(event)}`;
+        // la UFC no tiene summary (ESPN responde siempre 404): su cartelera se pide por numero en scoreboard/<evento>, que devuelve el
+        // evento sin header. El numero del combate no vale como numero de evento: sin el de la cartelera no se puede buscar
+        const event = mma ? e?.id || p.espn_event : partido;
+        if (!event) continue;
+        const url = `${base}${ruta}/${mma ? 'scoreboard/' : 'summary?event='}${encodeURIComponent(event)}`;
         if (!fichas.has(url)) fichas.set(url, await getJson(url));
-        const ficha = fichas.get(url), h = ficha?.header;
-        if (ficha?.error || (h?.id != null && String(h.id) !== String(event))) continue;
+        const ficha = fichas.get(url), h = mma ? ficha : ficha?.header;
+        if (ficha?.error || (mma || h?.id != null) && String(h?.id) !== String(event)) continue;
         if (!Array.isArray(h?.competitions)) continue;
         c = h.competitions.find(mismaCompeticion);
         if (!c) continue;
@@ -709,13 +716,14 @@ async function revisaVencidos(ctxNba) {
       for (const row of await nba(ctx, basket)) apunta(grupo.get(row.id), row, estados.get(row.id));
     }
   }
-  for (let i = 0; i < cambios.length; i += 100) await rpc('sync_push', { p_secret: SECRET, p_rows: cambios.slice(i, i + 100) });
+  for (let i = 0; i < cambios.length; i += 100) await rpc('sync_push', { p_secret: SECRET, p_rows: cambios.slice(i, i + 100).map(segura) });
   const claros = new Set([...revisados, ...cambios].map((x) => x.id)), dudas = pendientes.filter((p) => !claros.has(p.id));
   if (dudas.length) console.log(`vencidos sin confirmar, siguen abiertos (${dudas.length}): ${dudas.slice(0, 20).map((p) => p.id).join(', ')}`);
   return revisados;
 }
 
-// PM 30-10: "sube un poco mas las odds, solo un poquito": +5 % a todas las cuotas (las reales y las del modelo)
+// PM 30-10: "sube un poco mas las odds, solo un poquito": +5 % a todas las cuotas (las reales y las del modelo). Donde con eso apostar a
+// todos los lados ganaria siempre, cuotas.mjs baja lo justo antes de guardar (PM, 22-12)
 const SUBE = 1.05;
 function sube(o) { return o == null ? o : Math.round(o * SUBE * 100) / 100 }
 
@@ -729,6 +737,7 @@ async function main() {
   await fichasEsports([...v, ...c]);
   await bracketsEsports([...v, ...c]);
   const rows = [...f, ...u, ...v, ...c, ...b, ...rf1.rows];
+  for (const r of rows) Object.assign(r, segura(r));
   await carasUfc(rows);
   console.log(`futbol ${f.length} · ufc ${u.length} · valorant ${v.length} · cs2 ${c.length} · nba ${b.length} · f1 ${rf1.rows.length} · con cuotas reales ${rows.filter((r) => r.odds_src === 'draftkings').length}`);
   if (DRY) {

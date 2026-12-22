@@ -1,4 +1,4 @@
-// node sync/vencidos-prueba.mjs
+// node sync/vencidos-prueba.mjs            (con VIVO=1 pregunta ademas a ESPN de verdad: que la cartelera de la UFC se pueda pedir por numero)
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import test from 'node:test';
@@ -6,6 +6,7 @@ import vm from 'node:vm';
 import { nba } from './nba.mjs';
 import { cierraRapido } from './cierre-rapido.mjs';
 import * as resultado from './resultado.mjs';
+import { sinGananciaSegura } from './cuotas.mjs';
 
 const source = readFileSync(new URL('./sync.mjs', import.meta.url), 'utf8')
   .replace(/^import .*$/gm, '').replace(/^main\(\)\.catch.*$/m, '');
@@ -23,7 +24,7 @@ const nbaSummary = '/basketball/nba/summary?event=1';
 const footballBoard = '/soccer/esp.1/scoreboard?dates=202612&limit=1000';
 const footballSummary = '/soccer/esp.1/summary?event=1';
 const ufcBoard = '/mma/ufc/scoreboard?dates=20261218-20261220&limit=200';
-const ufcSummary = '/mma/ufc/summary?event=100';
+const ufcCartelera = '/mma/ufc/scoreboard/100';               // summary?event= no existe para la UFC: ESPN responde 404 siempre
 const pandaMatch = '/matches/1';
 const emptyBoard = { events: [] };
 const otherMatch = { events: [{ id: '2' }] };
@@ -44,7 +45,7 @@ async function run(pending, answers) {
   const requests = new Set(), unexpected = [], pushes = [];
   class FixedDate extends Date { static now() { return Date.parse(now); } }
   const context = {
-    Date: FixedDate, nba, ...resultado, console: { log() {} }, setTimeout: (callback) => callback(),
+    Date: FixedDate, nba, ...resultado, sinGananciaSegura, console: { log() {} }, setTimeout: (callback) => callback(),
     process: { env: { SUPABASE_URL: 'https://db.test', SUPABASE_ANON_KEY: 'mock', SYNC_SECRET: 'mock', PANDASCORE_KEY: 'mock' } },
     fetch: async (target, options) => {
       const url = new URL(target);
@@ -81,12 +82,15 @@ const sinHoja = (type, scores, date = old) => ({
 const ufcStatus = '/v2/sports/mma/leagues/ufc/events/100/competitions/1/status';
 const ufcSinGanador = { events: [{ id: '100', competitions: [{ id: '1', date: old, status: { type: final }, competitors: ['10', '11'].map((id) => (
   { winner: false, athlete: { id, displayName: id } })) }] }] };
-const ufcResult = { header: { id: '100', competitions: [{
+// scoreboard/<evento> devuelve el evento tal cual, con todos sus combates y sin header (comprobado con ESPN el 22-12)
+const otroCombate = { id: '2', date: moved, status: { type: final }, competitors: [
+  { winner: false, athlete: { id: '12', displayName: 'C' } }, { winner: true, athlete: { id: '13', displayName: 'D' } }] };
+const ufcResult = { id: '100', name: 'UFC', competitions: [otroCombate, {
   id: '1', date: moved, status: { type: final }, competitors: [
     { winner: true, athlete: { id: '10', displayName: 'A' } },
     { winner: false, athlete: { id: '11', displayName: 'B' } },
   ],
-}] } };
+}] };
 const cases = [
   ['marcador vacío, ficha no disponible', basketball, { [nbaBoard]: emptyBoard, [nbaSummary]: 503 }, 'open'],
   ['marcador fallido', basketball, { [nbaBoard]: 503 }, 'open'],
@@ -111,8 +115,12 @@ const cases = [
   ['aplazado ESPN con fecha futura', basketball, { [nbaBoard]: emptyBoard, [nbaSummary]: summary(espn(postponed, future)) }, 'scheduled', future],
   ['final de fútbol desde la ficha', football, { [footballBoard]: emptyBoard, [footballSummary]: summary(espn(final, moved, ['1', '3'])) }, 'final', moved, '2'],
   ['fútbol listado como pendiente, ficha con fecha futura', football, { [footballBoard]: { events: [{ id: '1', competitions: [espn(scheduled)] }] }, [footballSummary]: summary(espn(scheduled, future)) }, 'scheduled', future],
-  ['combate recuperado desde su cartelera', ufc, { [ufcBoard]: emptyBoard, [ufcSummary]: ufcResult }, 'final', moved, '1'],
-  ['cartelera UFC desaparecida, paradero del combate incierto', ufc, { [ufcBoard]: emptyBoard, [ufcSummary]: 404 }, 'open'],
+  ['combate recuperado desde su cartelera', ufc, { [ufcBoard]: emptyBoard, [ufcCartelera]: ufcResult }, 'final', moved, '1'],
+  ['combate pendiente en el marcador, final en su cartelera', ufc, { [ufcBoard]: { events: [{ id: '100', competitions: [{ ...ufcResult.competitions[1], date: old, status: { type: scheduled }, competitors: ufcResult.competitions[1].competitors.map((x) => ({ ...x, winner: false })) }] }] }, [ufcCartelera]: ufcResult }, 'final', moved, '1'],
+  ['combate retirado de su cartelera', ufc, { [ufcBoard]: emptyBoard, [ufcCartelera]: { ...ufcResult, competitions: [otroCombate] } }, 'open'],
+  ['cartelera UFC con otro número', ufc, { [ufcBoard]: emptyBoard, [ufcCartelera]: { ...ufcResult, id: '101' } }, 'open'],
+  ['combate sin el número de su cartelera', { ...ufc, espn_event: null }, { [ufcBoard]: emptyBoard }, 'open'],
+  ['cartelera UFC desaparecida, paradero del combate incierto', ufc, { [ufcBoard]: emptyBoard, [ufcCartelera]: 404 }, 'open'],
   ['combate con empate confirmado', ufc, { [ufcBoard]: ufcSinGanador, [ufcStatus]: { result: { name: 'draw' } } }, 'canceled', old],
   ['combate sin resultado confirmado', ufc, { [ufcBoard]: ufcSinGanador, [ufcStatus]: { result: { name: 'no-contest' } } }, 'canceled', old],
   ['combate acabado, ganador sin publicar', ufc, { [ufcBoard]: ufcSinGanador, [ufcStatus]: {} }, 'open'],
@@ -232,4 +240,13 @@ test('un bloqueo mutuo en la base se repite; cualquier otro error no', async () 
   assert.deepEqual(await llama(bloqueo, [200, 7]), [7, 2]);
   assert.deepEqual(await llama(bloqueo), ['error', 4]);
   assert.deepEqual(await llama([400, { code: 'P0001', message: 'no' }], [200, 7]), ['error', 1]);
+});
+
+// las respuestas de arriba son inventadas: esto comprueba que ESPN sigue contestando con esa forma
+test('ESPN de verdad: la cartelera de la UFC por número', { skip: !process.env.VIVO }, async () => {
+  const d = await (await fetch('https://site.api.espn.com/apis/site/v2/sports/mma/ufc/scoreboard/600061268')).json();
+  const combate = d.competitions.find((c) => c.id === '401932715');
+  assert.equal(d.id, '600061268');
+  assert.equal(resultado.estadoEspn(combate), 'final');
+  assert.deepEqual(combate.competitors.filter((x) => x.winner).map((x) => x.athlete.displayName), ['Johnny Walker']);
 });

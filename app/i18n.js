@@ -199,7 +199,7 @@
     'ya ha empezado y sale del boleto': 'has started and leaves the slip', 'Ha entrado': 'Placed', 'No ha entrado': 'Not placed', 'No ha entrado ninguna': 'None placed',
     'Las que no han entrado siguen abajo con el motivo': 'The ones that did not go in stay below with the reason', 'Sin conexión: no ha entrado': 'No connection: not placed',
     'Toca una cuota para añadirla al boleto.': 'Tap any odds to add them to your slip.',
-    'Este partido ya ha empezado: apuestas cerradas': 'This match has already started: betting closed', 'Esa opción no se puede apostar': 'That pick cannot be bet on',
+    'Este partido ya ha empezado: apuestas cerradas': 'This match has already started: betting closed', 'Esa opción no se puede apostar': 'That pick cannot be bet on', 'Este partido paga extra: no puedes apostar a todos los resultados a la vez': 'This match pays a bonus: you cannot bet on every outcome at once', 'Se está eligiendo la apuesta del día. Prueba otra vez en un momento': 'The bet of the day is being picked. Try again in a moment',
     'Ese partido no existe': 'That match does not exist', 'Elige 1, X o 2': 'Pick 1, X or 2',
     'Ya jugados': 'Already played', 'últimos dos días': 'last two days', 'por empezar': 'about to start',
     // juegos (crash de velas, rankings, en la ronda; 30-10)
