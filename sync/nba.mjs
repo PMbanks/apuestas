@@ -197,15 +197,16 @@ export function propsModelo(fichas, tidLocal, tidVisit, ctx) {
 }
 
 // ---------- los partidos ----------
-export async function nba(ctx) {
+export async function nba(ctx, historicos) {
   const { getJson, sube, american, fromProbs, tvEspn } = ctx, NOW = ctx.now || Date.now();
   const dias = Array.from({ length: PASADO + FUTURO + 1 }, (_, i) => ymd(NOW + (i - PASADO) * DAY));
-  const sbs = await Promise.all(dias.map((d) => getJson(`${BASE}/scoreboard?dates=${d}&limit=100`)));
-  const evs = [...new Map(sbs.flatMap((d) => d?.events || []).map((e) => [e.id, e])).values()];
+  const sbs = historicos ? [] : await Promise.all(dias.map((d) => getJson(`${BASE}/scoreboard?dates=${d}&limit=100`)));
+  const evs = historicos || [...new Map(sbs.flatMap((d) => d?.events || []).map((e) => [e.id, e])).values()];
   const filas = [];
   for (const e of evs) {
     const c = e.competitions?.[0]; if (!c) continue;
-    const t = Date.parse(c.date || e.date); if (!(t > NOW - PASADO * DAY && t < NOW + FUTURO * DAY)) continue;
+    const t = Date.parse(c.date || e.date);
+    if (!Number.isFinite(t) || (!historicos && !(t > NOW - PASADO * DAY && t < NOW + FUTURO * DAY))) continue;
     const h = c.competitors?.find((x) => x.homeAway === 'home'), a = c.competitors?.find((x) => x.homeAway === 'away');
     if (!h?.team || !a?.team) continue;
     const st = c.status?.type || {};
@@ -248,7 +249,8 @@ export async function nba(ctx) {
   }
 
   // jugadores: nombres (plantillas de los dos), props, hoja final
-  const conJug = filas.filter(({ row, t }) => row.status === 'live' || row.status === 'final' || (row.status === 'scheduled' && t < NOW + PROPS_ANTES));
+  const conJug = filas.filter(({ row, t }) => row.status === 'final' ||
+    (!historicos && (row.status === 'live' || (row.status === 'scheduled' && t < NOW + PROPS_ANTES))));
   const plantillas = new Map();
   const plantilla = async (tid) => {
     if (!plantillas.has(tid)) plantillas.set(tid, getJson(`${BASE}/teams/${tid}/roster`).then((d) => Object.fromEntries((d?.athletes || []).map((x) => [String(x.id), x.displayName || x.fullName || '']))));
@@ -265,7 +267,9 @@ export async function nba(ctx) {
       if (Object.keys(p.mk).length) Object.assign(row.odds_mk, p.mk);
       else sinProps.push(f);
     } else if (row.status === 'final') {
-      const d = await getJson(`${BASE}/summary?event=${ev}`), x = hoja(d, h.team.id);
+      const d = await getJson(`${BASE}/summary?event=${ev}`);
+      if (historicos && !d) { row.status = 'live'; return }
+      const x = hoja(d, h.team.id);
       Object.assign(pj, x.nombres);
       if (x.ok) { row.details.bx = x.bx; row.details.bxok = true }
       else if (NOW - t < SIN_HOJA) row.status = 'live';                          // sin hoja todavia: se paga en la siguiente vuelta
