@@ -196,7 +196,7 @@ begin
   btpush := (place_bet('zz:n2', 'TO217', 100)->>'bet')::bigint;
   bjnh := (place_bet('zz:n2', 'J1:100:PO20.5', 100)->>'bet')::bigint;
   b1 := (place_bet('zz:n2', '1', 100)->>'bet')::bigint;
-  update matches set status = 'final', score = '112:105', winner = '1', details = pj || '{"bxok":false,"bx":{"100":[25,7,9,3]}}' where id = 'zz:n2';
+  update matches set status = 'final', score = '112:105', winner = '1', details = pj || '{"bxok":false,"sin_hoja":true,"bx":{"100":[25,7,9,3]}}' where id = 'zz:n2';
   perform settle_match('zz:n2');
   if (select status from bets where id = bpush) <> 'void' or (select payout from bets where id = bpush) <> 100
      or (select status from bets where id = btpush) <> 'void' or (select status from bets where id = bjnh) <> 'void'

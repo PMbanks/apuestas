@@ -8,6 +8,7 @@ import { avisos } from './discord.mjs';
 import { equiposExtra } from './equipos-extra.mjs';
 import { nba, liveNba } from './nba.mjs';                                               // NBA (db/039_nba.sql)
 import { f1, anulaF1 } from './f1.mjs';
+import { entero, estadoEspn, estadoFila, cierrePanda, sinGanadorUfc } from './resultado.mjs';   // cuando se da por acabado o anulado un partido
 import { cierraRapido } from './cierre-rapido.mjs';                                 // paga Valorant y CS2 al acabar, sin esperar a la pasada siguiente                                                // Formula 1 (db/052_f1.sql)
 
 const SB = process.env.SUPABASE_URL, ANON = process.env.SUPABASE_ANON_KEY, SECRET = process.env.SYNC_SECRET, PS = process.env.PANDASCORE_KEY;
@@ -25,13 +26,12 @@ const SOCCER = [
 const SOCCER_PAST = 3 * DAY, SOCCER_AHEAD = 10 * DAY, UFC_AHEAD = 70 * DAY;
 const MARGIN = 1.06;
 
-const NO_EXISTE = Symbol('no existe');
-const getJson = async (url, headers = {}, noExiste = null) => {
+const getJson = async (url, headers = {}) => {
   for (let i = 0; i < 3; i++) {
     try {
       const r = await fetch(url, { headers: { ...UA, ...headers } });
-      if (r.status === 404 || (noExiste && r.status === 204)) return noExiste;
-      if (r.ok) return (await r.json()) ?? noExiste;
+      if (r.status === 404 || r.status === 204) return null;
+      if (r.ok) return await r.json();
       if (r.status < 500 && r.status !== 429) return null;
     } catch {}
     await new Promise((res) => setTimeout(res, 1500 * (i + 1)));
@@ -164,9 +164,9 @@ function filaFutbol(lg, name, lgId, e) {
   const t = Date.parse(c.date || e.date);
   const h = c.competitors?.find((x) => x.homeAway === 'home'), a = c.competitors?.find((x) => x.homeAway === 'away');
   if (!h || !a) return null;
-  const st = c.status?.type || {};
-  const status = /CANCELED|POSTPONED|ABANDONED|FORFEIT/.test(st.name || '') ? 'canceled' : st.state === 'post' && st.completed ? 'final' : st.state === 'in' ? 'live' : st.state === 'post' ? 'live' : 'scheduled';
-  const sh = Number(h.score), sa = Number(a.score);
+  const sh = entero(h.score), sa = entero(a.score);
+  let status = estadoFila(c);
+  if (status === 'final' && (sh === null || sa === null)) status = 'live';          // acabado con el marcador a medias: se espera al marcador entero
   const row = {
     id: `espn:${lg}:${e.id}`, sport: 'f', league: lg, league_name: name,
     league_logo: lgId ? espnDark('leaguelogos', lgId, 64) : null,
@@ -174,7 +174,7 @@ function filaFutbol(lg, name, lgId, e) {
     home: h.team.shortDisplayName || h.team.displayName, away: a.team.shortDisplayName || a.team.displayName,
     home_logo: espnDark('teamlogos', h.team.id, 96), away_logo: espnDark('teamlogos', a.team.id, 96),
     starts_at: new Date(t).toISOString(), status,
-    score: status === 'live' || status === 'final' ? `${isFinite(sh) ? sh : 0}:${isFinite(sa) ? sa : 0}` : null,
+    score: status === 'live' || status === 'final' ? `${sh ?? 0}:${sa ?? 0}` : null,
     winner: status === 'final' ? (sh > sa ? '1' : sh < sa ? '2' : 'X') : null,
     details: {
       espn: { sport: 'soccer', league: lg, event: e.id, ids: { a: h.team.id, b: a.team.id } },
@@ -256,8 +256,8 @@ async function ufc() {
   return filasUfc(d?.events || []);
 }
 
-function filasUfc(eventos) {
-  const out = [];
+async function filasUfc(eventos) {
+  const out = [], dudosos = [];
   for (const e of eventos) {
     const comps = e.competitions || [];
     comps.forEach((c, i) => {
@@ -266,8 +266,8 @@ function filasUfc(eventos) {
       const t = Date.parse(c.date || e.date);
       if (!Number.isFinite(t)) return;
       const st = c.status?.type || {};
-      const done = st.state === 'post' && st.completed;
-      const status = /CANCELED|POSTPONED/.test(st.name || '') ? 'canceled' : done ? (x.winner || y.winner ? 'final' : 'canceled') : st.state === 'in' ? 'live' : 'scheduled';
+      const done = estadoEspn(c) === 'final', conGanador = (x.winner === true) !== (y.winner === true);
+      const status = done && !conGanador ? 'live' : estadoFila(c);
       const face = (a) => `https://a.espncdn.com/i/headshots/mma/players/full/${a.id}.png`;
       const rx = parseRecord(x.records?.[0]?.summary), ry = parseRecord(y.records?.[0]?.summary);
       const row = {
@@ -287,7 +287,13 @@ function filasUfc(eventos) {
         row.odds_src = 'modelo';
       }
       out.push(row);
+      if (done && !conGanador) dudosos.push([row, c.id]);
     });
+  }
+  // acabado sin ganador: se devuelve solo si la ficha del combate dice empate o sin resultado; si no, sigue abierto
+  for (const [row, combate] of dudosos) {
+    const ficha = await getJson(`https://sports.core.api.espn.com/v2/sports/mma/leagues/ufc/events/${row.details.espn.event}/competitions/${combate}/status`);
+    if (sinGanadorUfc(ficha)) row.status = 'canceled';
   }
   return out;
 }
@@ -356,11 +362,10 @@ async function esports(game) {
 }
 
 function filaEsports(game, m, t) {
-  const [A, B] = (m.opponents || []).map((o) => o.opponent);
+  const [A, B] = (m.opponents || []).map((o) => o?.opponent);
   if (!A || !B || !Number.isFinite(t)) return null;
   const tier = m.tournament?.tier;
-  const status = m.status === 'canceled' ? 'canceled' : m.status === 'finished' ? (m.winner_id ? 'final' : 'canceled') : m.status === 'running' ? 'live' : 'scheduled';
-  const sc = (id) => m.results?.find((r) => r.team_id === id)?.score ?? 0;
+  const { status, score, winner } = cierrePanda(m, A.id, B.id);
   return {
     id: `ps:${game}:${m.id}`, sport: ES[game].sport,
     league: `ps:${game}:${m.serie?.id || m.league?.id || 'x'}`, league_name: nombreLiga(m),
@@ -368,8 +373,7 @@ function filaEsports(game, m, t) {
     tag: tier === 's' ? 'Internacional' : null,
     home: A.name, away: B.name, home_logo: A.image_url || null, away_logo: B.image_url || null,
     starts_at: new Date(t).toISOString(), status, bo: m.number_of_games || null,
-    score: status === 'live' || status === 'final' ? `${sc(A.id)}:${sc(B.id)}` : null,
-    winner: status === 'final' ? (m.winner_id === A.id ? '1' : '2') : null,
+    score, winner,
     details: { ids: { a: A.id, b: B.id }, tier: tier || null, game, tour: m.tournament_id || null, bracket: !!m.tournament?.has_bracket,
       tv: (m.streams_list || []).filter((x) => x.raw_url).sort((x, y) => (/^(en|es)$/.test(y.language) - /^(en|es)$/.test(x.language)) || (y.main - x.main)).slice(0, 8)
         .map((x) => ({ n: /twitch/.test(x.raw_url) ? 'Twitch' : /youtube/.test(x.raw_url) ? 'YouTube' : /kick\.com/.test(x.raw_url) ? 'Kick' : 'Stream', l: x.language, u: x.raw_url, e: x.embed_url || null, main: !!x.main })),
@@ -616,13 +620,17 @@ async function extras(vrows, frows = [], crows = [], brows = []) {
 // Entra con la clave publica del proyecto y una clave propia del sincronizador (SYNC_SECRET):
 // la base solo le deja guardar partidos y cerrar los acabados (db/002_sync_y_cuentas.sql).
 const rpc = async (fn, args) => {
-  const r = await fetch(`${SB}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: ANON, authorization: `Bearer ${ANON}`, 'content-type': 'application/json' }, body: JSON.stringify(args) });
+  const pide = () => fetch(`${SB}/rest/v1/rpc/${fn}`, { method: 'POST', headers: { apikey: ANON, authorization: `Bearer ${ANON}`, 'content-type': 'application/json' }, body: JSON.stringify(args) });
+  let r = await pide();
+  // 40P01: guardar y pagar a la vez se han bloqueado entre si y la base ha deshecho esta llamada entera (db/102): se repite
+  for (let i = 0; i < 3 && !r.ok && (await r.clone().text()).includes('40P01'); i++) { await new Promise((ok) => setTimeout(ok, 500)); r = await pide() }
   const t = await r.text();
   if (!r.ok) throw new Error(`${fn} ${r.status}: ${t.slice(0, 300)}`);
   return t ? JSON.parse(t) : null;
 };
 
-// La ausencia del marcador requiere consultar la ficha por ID antes de confirmar la caducidad.
+// Solo caduca (y se devuelve) lo que la ficha del propio partido da por pendiente, sin aplazar y a la misma hora. Si la ficha falta,
+// falla, esta a medias o dice que esta aplazado, el partido sigue abierto y sale en el registro.
 // Los resultados recuperados y los cambios de hora se guardan por el camino habitual.
 async function revisaVencidos(ctxNba) {
   const pendientes = await rpc('sync_vencidos', { p_secret: SECRET });
@@ -631,7 +639,8 @@ async function revisaVencidos(ctxNba) {
   const ymd = (t) => new Date(t).toISOString().slice(0, 10).replace(/-/g, '');
   const visto = (p) => revisados.push({ id: p.id, starts_at: p.starts_at, updated_at: p.updated_at });
   const apunta = (p, row, estado) => {
-    if (!row || row.id !== p.id || row.status !== estado) return;
+    // un final puede volver anulado: combate con empate o sin resultado confirmado
+    if (!row || row.id !== p.id || (row.status !== estado && !(estado === 'final' && row.status === 'canceled'))) return;
     if (estado === 'final' || estado === 'canceled' || Date.parse(row.starts_at) !== Date.parse(p.starts_at)) cambios.push(row);
   };
   for (const p of pendientes) {
@@ -647,19 +656,16 @@ async function revisaVencidos(ctxNba) {
     espn.get(consulta).set(p.id, p);
   }
   if (PS) for (const [id, p] of panda) {
-    const m = await getJson(`https://api.pandascore.co/matches/${id}`, { authorization: `Bearer ${PS}` }, NO_EXISTE);
-    if (m === NO_EXISTE || (Array.isArray(m) && !m.length)) { visto(p); continue; }
+    const m = await getJson(`https://api.pandascore.co/matches/${id}`, { authorization: `Bearer ${PS}` });
     if (m?.error || String(m?.id) !== id || [m.opponents, m.results, m.games, m.streams_list].some((x) => x != null && !Array.isArray(x))) continue;
     const sinJugar = ['not_started', 'postponed'].includes(m.status) && m.winner_id == null && m.end_at == null && !m.forfeit
       && !m.results?.some((r) => Number(r?.score) > 0) && !m.games?.some((g) => g?.winner?.id != null || ['running', 'finished'].includes(g?.status));
     const inicio = Date.parse(m.begin_at), programado = Date.parse(m.scheduled_at);
     const t = sinJugar && !(inicio > NOW) && programado > NOW ? programado : Date.parse(m.begin_at || m.scheduled_at);
-    if (sinJugar && (t === Date.parse(p.starts_at) || (m.status === 'postponed' && m.begin_at === null && m.scheduled_at === null))) {
-      visto(p); continue;
-    }
     const row = filaEsports(p.id.split(':')[1], m, t);
+    if (row && sinJugar && m.status === 'not_started' && t === Date.parse(p.starts_at)) { visto(p); continue; }
     if (m.status === 'canceled') apunta(p, row, 'canceled');
-    else if (m.status === 'finished' && row?.winner && Object.values(row.details.ids).includes(m.winner_id)) apunta(p, row, 'final');
+    else if (m.status === 'finished') apunta(p, row, 'final');
     else if (sinJugar) apunta(p, row, 'scheduled');
     else if (m.status === 'running' && m.winner_id == null && m.end_at == null) apunta(p, row, 'live');
   }
@@ -674,39 +680,27 @@ async function revisaVencidos(ctxNba) {
       const partido = id.split(':').pop(), mismaCompeticion = (c) => String(c?.id) === partido;
       let e = d.events.find((x) => mma ? Array.isArray(x?.competitions) && x.competitions.some(mismaCompeticion) : String(x?.id) === partido);
       let c = mma ? e?.competitions.find(mismaCompeticion) : e?.competitions?.[0];
-      if (!e || estadoEspn(c) === 'scheduled') {
+      const aplazado = estadoEspn(c) === 'aplazado';
+      if (!e || aplazado || estadoEspn(c) === 'scheduled') {
         const event = mma ? e?.id || p.espn_event || partido : partido;
         const url = `${base}${ruta}/summary?event=${encodeURIComponent(event)}`;
-        if (!fichas.has(url)) fichas.set(url, await getJson(url, {}, NO_EXISTE));
+        if (!fichas.has(url)) fichas.set(url, await getJson(url));
         const ficha = fichas.get(url), h = ficha?.header;
         if (ficha?.error || (h?.id != null && String(h.id) !== String(event))) continue;
-        // El resumen de UFC consulta la cartelera: si falta, el combate puede haberse movido a otra.
-        if (!e && !mma && (ficha === NO_EXISTE || (Array.isArray(ficha) && !ficha.length)
-          || (Array.isArray(h?.competitions) && !h.competitions.length))) {
-          visto(p); continue;
-        }
         if (!Array.isArray(h?.competitions)) continue;
         c = h.competitions.find(mismaCompeticion);
         if (!c) continue;
         e = { ...h, id: String(event), competitions: mma ? h.competitions : [c] };
       }
-      const estado = estadoEspn(c), t = Date.parse(c?.date || e.date);
-      if (!estado || !Number.isFinite(t) || (c.competitors != null && !Array.isArray(c.competitors))) continue;
-      if (estado === 'scheduled') {
-        if (c.competitors?.some((x) => x?.winner === true || Number(x?.score) > 0)) continue;
-        if (t === Date.parse(p.starts_at)) { visto(p); continue; }
+      let estado = estadoEspn(c);
+      const t = Date.parse(c?.date || e.date);
+      if (!estado || estado === 'parado' || !Number.isFinite(t) || !Array.isArray(c.competitors) || c.competitors.length !== 2) continue;
+      if (estado === 'scheduled' || estado === 'aplazado') {
+        if (c.competitors.some((x) => x?.winner === true || Number(x?.score) > 0)) continue;
+        if (t === Date.parse(p.starts_at)) { if (estado === 'scheduled' && !aplazado) visto(p); continue; }
+        estado = 'scheduled';                                                            // aplazado con fecha nueva: se guarda la fecha
       }
-      if (!c.competitors) continue;
-      if (estado === 'final' && mma && c.competitors.filter((x) => x?.winner === true).length !== 1) continue;
-      if (estado === 'final' && !mma && !['home', 'away'].every((lado) => {
-        const score = c.competitors?.find((x) => x.homeAway === lado)?.score;
-        return score != null && String(score).trim() !== '' && Number.isFinite(Number(score));
-      })) continue;
-      if (estado === 'scheduled' && /POSTPONED/.test(c.status.type.name || '')) {
-        const programado = { ...c, status: { type: { state: 'pre', completed: false } } };
-        e = { ...e, competitions: e.competitions.map((x) => x === c ? programado : x) };
-      }
-      if (mma) apunta(p, filasUfc([e]).find((r) => r.id === id), estado);
+      if (mma) apunta(p, (await filasUfc([e])).find((r) => r.id === id), estado);
       else if (p.sport === 'b') { basket.push(e); estados.set(id, estado); }
       else apunta(p, filaFutbol(p.league, p.league_name, ligaId, e), estado);
     }
@@ -716,17 +710,9 @@ async function revisaVencidos(ctxNba) {
     }
   }
   for (let i = 0; i < cambios.length; i += 100) await rpc('sync_push', { p_secret: SECRET, p_rows: cambios.slice(i, i + 100) });
+  const claros = new Set([...revisados, ...cambios].map((x) => x.id)), dudas = pendientes.filter((p) => !claros.has(p.id));
+  if (dudas.length) console.log(`vencidos sin confirmar, siguen abiertos (${dudas.length}): ${dudas.slice(0, 20).map((p) => p.id).join(', ')}`);
   return revisados;
-}
-
-function estadoEspn(c) {
-  const st = c?.status?.type;
-  if (/CANCELED|ABANDONED|FORFEIT/.test(st?.name || '')) return 'canceled';
-  if (st?.state === 'post' && st.completed === true) return 'final';
-  if (/POSTPONED/.test(st?.name || '') && st.completed === false) return 'scheduled';
-  if (/POSTPONED|SUSPENDED|DELAYED/.test(st?.name || '')) return null;
-  if (st?.completed === false && ['pre', 'in'].includes(st.state)) return st.state === 'in' ? 'live' : 'scheduled';
-  return null;
 }
 
 // PM 30-10: "sube un poco mas las odds, solo un poquito": +5 % a todas las cuotas (las reales y las del modelo)
@@ -778,6 +764,7 @@ async function main() {
   const cerrar = async (args) => {
     res = await rpc('sync_close', { p_secret: SECRET, ...args });
     for (const k in total) total[k] += res[k] || 0;
+    if (res.fallos?.length) console.error('sync_close, partes que han fallado:', res.fallos.join(' | '));   // db/102: el resto se ha cerrado igual
   };
   for (let i = 0; i < revisados.length; i += 60) await cerrar({ p_revisados: revisados.slice(i, i + 60) });
   while (!res || res.pagadas >= 60) await cerrar();

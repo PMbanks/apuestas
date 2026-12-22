@@ -11,8 +11,8 @@
 //                Sin props de DraftKings: modelo con sus ultimos partidos (media y dispersion de la hoja de cada partido).
 //  Directo       summary?event=E: marcador, cuarto, reloj y estadisticas de cada jugador (ex_live, para el cash out).
 //  Resultado     summary?event=E: la hoja final (box score, prorroga incluida). Va en details.bx y con ella se pagan las
-//                apuestas a jugadores. Si la hoja no llega, el partido se manda como en juego hasta tenerla (y pasadas 8 h,
-//                como acabado sin hoja: las apuestas a jugadores se devuelven).
+//                apuestas a jugadores. Si la hoja no llega, el partido se manda como en juego hasta tenerla. Pasadas 8 h va como
+//                acabado sin details.bxok: se paga todo menos los jugadores, que esperan a la hoja (db/102).
 //
 // Codigos de apuesta (db/039_nba.sql; los mismos en la app, nba.js):
 //   1, 2                         gana el local o el visitante (sin empate; cuenta la prorroga)
@@ -21,14 +21,17 @@
 //   J1:4251:PO17.5               jugador del local (J1) o del visitante (J2), id de ESPN, estadistica y mas (O) o menos (U)
 //                                P puntos, R rebotes, A asistencias, T triples, X puntos+rebotes+asistencias
 // details.pj = { id: nombre } de los jugadores de los dos equipos (para nombrar las apuestas).
-// details.bx = { id: [puntos, rebotes, asistencias, triples] } de los que jugaron; details.bxok = true si la hoja esta entera.
+// details.bx = { id: [puntos, rebotes, asistencias, triples] } de los que jugaron; details.bxok = true si la hoja esta entera
+// (cinco o mas por equipo, todos los que jugaron con su fila completa, y los puntos de los jugadores suman el marcador).
+
+import { entero, estadoFila } from './resultado.mjs';
 
 const DAY = 864e5;
 const BASE = 'https://site.api.espn.com/apis/site/v2/sports/basketball/nba';
 const CORE = 'https://sports.core.api.espn.com/v2/sports/basketball/leagues/nba';
 const PASADO = 2, FUTURO = 4;                       // dias de scoreboard hacia atras y hacia delante
 const PROPS_ANTES = 36 * 3600e3;                     // props de jugadores: solo partidos que empiezan en menos de 36 h
-const SIN_HOJA = 8 * 3600e3;                         // acabado sin hoja: pasadas 8 h desde el inicio se da por acabado igual
+const SIN_HOJA = 8 * 3600e3;                         // acabado sin hoja: pasadas 8 h desde el inicio se da por acabado igual, con los jugadores pendientes
 const FICHA_VIEJA = 12 * 3600e3, FICHAS_POR_PASADA = 3;
 const TIPO = { 1: 'P', 3: 'R', 2: 'A', 4: 'T', 90: 'X' };            // propBets.type.id -> estadistica
 const HITO = { P: '218', R: '220', A: '219', T: '221', X: '225' };   // la linea alternativa ("18+") de cada una
@@ -55,26 +58,28 @@ const logoEq = (t) => { const f = String(t?.logo || '').split('/').pop() || `${S
 export function hoja(d, idLocal) {
   const out = { bx: {}, nombres: {}, lados: {}, min: {}, ok: false };
   const eqs = d?.boxscore?.players || [];
-  let n1 = 0, n2 = 0;
+  let n1 = 0, n2 = 0, falta = false;
   for (const eq of eqs) {
     const lado = String(eq.team?.id) === String(idLocal) ? '1' : '2';
     const st = eq.statistics?.[0]; if (!st) continue;
     const k = st.keys || [], col = (n) => k.indexOf(n);
     const iMin = col('minutes'), iP = col('points'), iR = col('rebounds'), iA = col('assists'), iT = col('threePointFieldGoalsMade-threePointFieldGoalsAttempted');
     for (const a of st.athletes || []) {
-      const id = String(a.athlete?.id || ''); if (!id) continue;
+      const id = String(a.athlete?.id || '');
+      if (!id) { if (!a.didNotPlay) falta = true; continue }                    // una fila sin saber de quien es: la hoja no esta entera
       out.nombres[id] = a.athlete.displayName || a.athlete.shortName || ''; out.lados[id] = lado;
       const s = a.stats || [];
-      if (a.didNotPlay || !s.length) continue;
+      if (a.didNotPlay) continue;                                               // ESPN marca asi a todos los que no juegan (79 partidos vistos)
       const num = (i) => (i < 0 ? NaN : parseInt(String(s[i]).split('-')[0], 10));
       const v = [num(iP), num(iR), num(iA), num(iT)], mins = num(iMin);
-      if (v.some((x) => !isFinite(x))) continue;
+      // jugo y no trae su fila, o le falta un dato (los minutos solo importan si va a cero): la hoja no esta entera
+      if (v.some((x) => !isFinite(x)) || (!isFinite(mins) && !v.some((x) => x > 0))) { falta = true; continue }
       if (!(mins > 0) && !v.some((x) => x > 0)) continue;                       // en la lista pero sin pisar la pista
       out.bx[id] = v; out.min[id] = isFinite(mins) ? mins : 0;
       if (lado === '1') n1++; else n2++;
     }
   }
-  out.ok = n1 >= 5 && n2 >= 5;
+  out.ok = n1 >= 5 && n2 >= 5 && !falta;
   return out;
 }
 
@@ -209,9 +214,9 @@ export async function nba(ctx, historicos) {
     if (!Number.isFinite(t) || (!historicos && !(t > NOW - PASADO * DAY && t < NOW + FUTURO * DAY))) continue;
     const h = c.competitors?.find((x) => x.homeAway === 'home'), a = c.competitors?.find((x) => x.homeAway === 'away');
     if (!h?.team || !a?.team) continue;
-    const st = c.status?.type || {};
-    let status = /CANCELED|POSTPONED|SUSPENDED|FORFEIT|DELAYED/.test(st.name || '') ? 'canceled' : st.state === 'post' && st.completed ? 'final' : st.state === 'in' || st.state === 'post' ? 'live' : 'scheduled';
-    const sh = Number(h.score), sa = Number(a.score);
+    const sh = entero(h.score), sa = entero(a.score);
+    let status = estadoFila(c);
+    if (status === 'final' && (sh === null || sa === null || sh === sa)) status = 'live';   // marcador a medias, o un empate (en la NBA no existe): se espera
     const nota = String(c.notes?.[0]?.headline || '').replace(/\s+[-–—]\s+/g, ' · ').replace(/-/g, ' ').trim();
     const row = {
       id: `espn:nba:${e.id}`, sport: 'b', league: 'nba', league_name: 'NBA',
@@ -220,8 +225,8 @@ export async function nba(ctx, historicos) {
       home: h.team.shortDisplayName || h.team.displayName, away: a.team.shortDisplayName || a.team.displayName,
       home_logo: logoEq(h.team), away_logo: logoEq(a.team),
       starts_at: new Date(t).toISOString(), status,
-      score: status === 'live' || status === 'final' ? `${isFinite(sh) ? sh : 0}:${isFinite(sa) ? sa : 0}` : null,
-      winner: status === 'final' && isFinite(sh) && isFinite(sa) && sh !== sa ? (sh > sa ? '1' : '2') : null,
+      score: status === 'live' || status === 'final' ? `${sh ?? 0}:${sa ?? 0}` : null,
+      winner: status === 'final' ? (sh > sa ? '1' : '2') : null,
       details: {
         espn: { sport: 'basketball', league: 'nba', event: e.id, ids: { a: h.team.id, b: a.team.id } },
         tv: tvEspn(c),
@@ -231,7 +236,6 @@ export async function nba(ctx, historicos) {
         ].filter((r) => r[0] || r[2]),
       },
     };
-    if (status === 'final' && !row.winner) row.status = 'canceled';            // un empate en la NBA no existe: algo va mal, se devuelve
     if (status === 'scheduled') {
       const ml = c.odds?.[0]?.moneyline;
       let o = ml ? [american(ml.home?.close?.odds ?? ml.home?.open?.odds), american(ml.away?.close?.odds ?? ml.away?.open?.odds)] : null;
@@ -268,12 +272,11 @@ export async function nba(ctx, historicos) {
       else sinProps.push(f);
     } else if (row.status === 'final') {
       const d = await getJson(`${BASE}/summary?event=${ev}`);
-      if (historicos && !d) { row.status = 'live'; return }
-      const x = hoja(d, h.team.id);
+      const x = hoja(d, h.team.id), puntos = (l) => Object.entries(x.bx).reduce((n, [id, v]) => n + (x.lados[id] === l ? v[0] : 0), 0);
       Object.assign(pj, x.nombres);
-      if (x.ok) { row.details.bx = x.bx; row.details.bxok = true }
-      else if (NOW - t < SIN_HOJA) row.status = 'live';                          // sin hoja todavia: se paga en la siguiente vuelta
-      else { row.details.bx = x.bx; row.details.bxok = false }                    // sin hoja ni a la de 8 h: las de jugadores se devuelven
+      if (x.ok && `${puntos('1')}:${puntos('2')}` === row.score) { row.details.bx = x.bx; row.details.bxok = true }
+      else if (NOW - t < SIN_HOJA) { row.status = 'live'; row.winner = null }    // sin hoja todavia: se paga en la siguiente vuelta
+      // si no, sin bxok: se paga lo demas y las de jugadores esperan (db/102)
     }
     if (Object.keys(pj).length) row.details.pj = pj;
   });
