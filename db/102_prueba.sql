@@ -121,7 +121,8 @@ begin
   perform settle_match(prefijo || 'veneno');
   if (select status || ':' || payout from bets where id = veneno) is distinct from 'won:200' then raise exception 'FALLO: lo que falló no se paga después'; end if;
 
-  if (select count(*) from bets where challenge_id = reto and status in ('won', 'lost')) <> 2
+  -- 104: un reto nuevo no lleva apuestas a la banca; se reparte lo puesto (100 + 100)
+  if exists (select 1 from bets where challenge_id = reto) or not exists (select 1 from ledger where player = yo and amount = 200 and note like 'Reto ganado a %')
      or (select status from challenges where id = reto) is distinct from 'won_from' then
     raise exception 'FALLO: el reto no se liquida';
   end if;

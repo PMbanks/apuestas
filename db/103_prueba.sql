@@ -33,14 +33,13 @@ begin
   -- un partido normal: a todos los lados, como siempre
   perform place_bet(pre || 'normal', '1', 100); perform place_bet(pre || 'normal', 'X', 100); perform place_bet(pre || 'normal', '2', 100);
 
-  -- la apuesta del dia: varias si, todas no; ni sueltas, ni retos, ni combinadas; cancelar una deja sitio
+  -- la apuesta del dia: varias si, todas no; ni sueltas ni combinadas (104: un reto ya no es una apuesta a la banca); cancelar una deja sitio
   update settings set value = 'true' where key = 'daily_on';
   delete from daily where day = dia; insert into daily(day, match_id) values (dia, pre || 'dia');
   perform place_bet(pre || 'dia', '1', 100); perform place_bet(pre || 'dia', '1', 50);
   b1 := (place_bet(pre || 'dia', 'X', 100) ->> 'bet')::bigint;
   perform place_bet(pre || 'dia', 'GG', 100);
   begin perform place_bet(pre || 'dia', '2', 100); raise exception 'FALLO: del dia, los tres lados'; exception when others then if sqlerrm <> aviso then raise; end if; end;
-  begin perform challenge_create(pre || 'dia', otro, '2', 100); raise exception 'FALLO: del dia, con un reto'; exception when others then if sqlerrm <> aviso then raise; end if; end;
   begin perform place_combo(jsonb_build_array(jsonb_build_object('match', pre || 'dia', 'pick', '2'), jsonb_build_object('match', pre || 'ufc', 'pick', '1')), 100);
     raise exception 'FALLO: del dia, con una combinada'; exception when others then if sqlerrm <> aviso then raise; end if; end;
   if (select count(*) from combos where player = yo) <> 0 then raise exception 'FALLO: ha quedado una combinada sin patas'; end if;
@@ -71,7 +70,7 @@ begin
   update matches set status = 'final', score = '100:90', winner = '1' where id = pre || 'nba';
   perform settle_match(pre || 'nba');
   select payout into n from bets where match_id = pre || 'nba' and status = 'won';
-  if n is distinct from round(100 * 1.9 * (select (value #>> '{}')::numeric from settings where key = 'daily_bonus'))::int then raise exception 'FALLO: el pago de una apuesta de antes ha cambiado: %', n; end if;
+  if n is distinct from floor(100 * 1.9 * (select (value #>> '{}')::numeric from settings where key = 'daily_bonus'))::int then raise exception 'FALLO: el pago de una apuesta de antes ha cambiado: %', n; end if;
 
   -- pick_daily se salta el que alguien ya tiene cubierto (los dos con las cuotas mas igualadas de todos)
   delete from daily where day = dia;
