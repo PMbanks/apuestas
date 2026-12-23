@@ -263,7 +263,7 @@ const betRow = (b) => {
   const m = byId(b.m); if (!m) return '';
   const st = b.st === 'open' ? (m.live ? 'live' : 'pend') : b.st;
   const lbl = { pend: 'Pendiente', live: 'En juego', won: 'Ganada', lost: 'Perdida', void: 'Anulada' }[st];
-  const val = st === 'won' ? '+' + N(b.pay) : st === 'lost' || st === 'void' ? N(b.stake) : N(b.stake * b.o);
+  const val = st === 'won' ? '+' + N(b.pay) : st === 'lost' || st === 'void' ? N(b.stake) : N(pagaria(b.stake, b.o));
   const match = `${m.a} ${m.score && b.st !== 'open' ? m.score : 'vs'} ${m.b} · ${b.st === 'open' ? (m.live ? 'en juego' : WD(m.at).toLowerCase() + ' ' + HM(m.at)) : when(b.set)}`;
   return `<div class="bet ${st} ${canCancel(b) ? 'can' : ''}" data-goto="${m.id}"><img class="sp" src="${SP[m.s][1]}" alt=""><div style="min-width:0"><span class="p">${esc(pn(m, b.p))}<em>${O(b.o)} · ${N(b.stake)}</em>${isDaily(m) ? dailyTag(m) : ''}</span><span class="m">${esc(match)}</span></div><div class="v"><b>${val}</b><span class="st">${lbl}</span></div>${cancelBtn(b)}</div>`;
 };
@@ -276,16 +276,19 @@ addEventListener('pagehide', guardaCuotas);
 const isDaily = (m) => DAILY.some((d) => d.match === m.id);
 const fmtPay = (t) => { const s = Math.max(0, (t - Date.now()) / 1e3), d = (s / 86400) | 0, h = ((s % 86400) / 3600) | 0, mi = ((s % 3600) / 60) | 0, se = (s % 60) | 0, z = (n) => String(n).padStart(2, '0'); return `${d ? d + 'd ' : ''}${z(h)}:${z(mi)}:${z(se)}` };
 const myBetsOn = (mid) => ALL.filter((b) => b.k === MEK && b.m === mid && b.st === 'open');
-const canCancel = (b) => { const m = byId(b.m); return b.k === MEK && b.st === 'open' && m && isOpen(m) };
+// lo que se cobra va hacia abajo, como en la base (db/104)
+const pagaria = (st, o) => Math.floor((st * Math.round(Number(o) * 100)) / 100) || 0;
+// db/104: gratis solo en los 5 minutos de despues de apostar y con la cuota igual (lo dice la base, extras.js); despues se vende por lo que vale
+const canCancel = (b) => { const m = byId(b.m); return b.k === MEK && b.st === 'open' && m && isOpen(m) && !(window.GM_CO && GM_CO.gratis(b.id) === false) };
 // PM, 30-10 noche: "pon lo de cancelar apuesta y que se vea tambien visualmente el boton": antes era un texto gris pequeño.
-// Se puede mientras el partido no empiece (cancel_bet, db/003) y devuelve lo apostado entero; el segundo toque confirma.
+// cancel_bet (db/104) devuelve lo apostado entero; el segundo toque confirma.
 const IC_X = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 7l10 10M17 7 7 17"/></svg>';
 const cancelBtn = (b) => (canCancel(b) ? `<button class="x-cancel ${S.sure === 'b' + b.id ? 'sure' : ''}" data-cancel="${b.id}">${IC_X}${S.sure === 'b' + b.id ? `¿Seguro? Te devuelvo ${N(b.stake)}` : 'Cancelar apuesta'}</button>` : '');
 const STAR = '<svg class="star" viewBox="0 0 24 24"><path d="M12 3.2l2.6 5.5 6 .8-4.4 4.2 1.1 6-5.3-2.9-5.3 2.9 1.1-6L3.4 9.5l6-.8z"/></svg>';
 const dailyTag = (m) => (isDaily(m) ? `<span class="dly" title="Apuesta del día${DAILY_ON ? ': se cobra ×' + O(DAILY_BONUS) : ''}">${STAR}${DAILY_ON ? '×' + O(DAILY_BONUS) : ''}</span>` : '');
 const calcChips = () => `<span class="calc"><span class="lab">Cobro con</span>${[0, 100, 250, 500, 1000].map((v) => `<button class="chip ${S.calc === v ? 'on' : ''}" data-calc="${v}">${v ? N(v) : 'nada'}</button>`).join('')}</span>`;
 const oddBtn = (m, p, open) => { const o = po(m, p); if (o == null) return '<span class="o na">·</span>'; const mv = m.mv?.[PI[p]] || 0;
-  return `<button class="o ${isSel(m, p) ? 'on' : ''} ${isMine(m, p) ? 'mine' : ''}" data-pick="${m.id}|${p}" ${open ? '' : 'disabled'}>${mv ? `<i class="mv ${mv > 0 ? 'up' : 'dn'}">${mv > 0 ? '▲' : '▼'}</i>` : ''}${O(o)}${S.calc && open ? `<small>${N(S.calc * o)}</small>` : ''}</button>` };
+  return `<button class="o ${isSel(m, p) ? 'on' : ''} ${isMine(m, p) ? 'mine' : ''}" data-pick="${m.id}|${p}" ${open ? '' : 'disabled'}>${mv ? `<i class="mv ${mv > 0 ? 'up' : 'dn'}">${mv > 0 ? '▲' : '▼'}</i>` : ''}${O(o)}${S.calc && open ? `<small>${N(pagaria(S.calc, o))}</small>` : ''}</button>` };
 
 /* datos en directo de ESPN (posesion, tiros, ultimos 5, clasificacion, canales). Se piden desde la app, solo para el partido abierto */
 const ESPN = new Map();
@@ -695,7 +698,7 @@ function dvInfo(m, cta = '') {
     <p class="dv-meta"><span class="dv-sp"><img src="${SP[m.s][1]}" alt="">${SP[m.s][0]}</span><img class="tl" src="${esc(L[m.lg]?.[1] || '')}" alt="">${esc(L[m.lg]?.[0] || '')}${m.stage ? ' · ' + esc(corto(m.stage)) : ''}${m.bo ? ' · BO' + m.bo : ''}</p>
     ${mapas}
     ${viendo(m.id).length ? `<div class="dv-watch">${IC_OJO}<span>Viendo este directo</span>${viendo(m.id).map((k) => `<span class="dv-w">${av(k, 'sm')}${esc(fr(k).n)}</span>`).join('')}</div>` : ''}
-    ${window.GM_QUIEN ? '' : `<div class="dv-bets"><span class="lab">Apuestas en este partido</span>${w.length ? w.map((x) => `<div class="dv-b" style="--c:var(--f-${x.f})">${av(x.f, 'sm')}<b>${esc(fr(x.f).n)}</b><span>${x.p ? esc(pn(m, x.p)) + ' · ' + O(x.o) : 'oculta'}</span><em>${N(x.stake)} → ${x.p ? N(x.stake * x.o) : '?'}${coin()}</em></div>`).join('') : '<p class="hint">Nadie ha apostado a este partido.</p>'}</div>`}
+    ${window.GM_QUIEN ? '' : `<div class="dv-bets"><span class="lab">Apuestas en este partido</span>${w.length ? w.map((x) => `<div class="dv-b" style="--c:var(--f-${x.f})">${av(x.f, 'sm')}<b>${esc(fr(x.f).n)}</b><span>${x.p ? esc(pn(m, x.p)) + ' · ' + O(x.o) : 'oculta'}</span><em>${N(x.stake)} → ${x.p ? N(pagaria(x.stake, x.o)) : '?'}${coin()}</em></div>`).join('') : '<p class="hint">Nadie ha apostado a este partido.</p>'}</div>`}
     <button class="go-s res" data-goto="${m.id}">Ver la ficha y las estadísticas</button>
     <p class="hint">El marcador se actualiza cada pocos minutos; lo de verdad va en el vídeo.</p>
   </div>`;
@@ -737,8 +740,8 @@ function retoRow(c) {
   const rival = ls[1] ? caras(ls[1]) : c.ab ? anyAv : av(c.to, 'sm');
   const vs = ls[1] ? ` <i>contra</i> ${grupo(ls[1])} · ${esc(pn(m, ls[1].p))}` : c.ab ? ` <i>reta a</i> cualquiera` : ` <i>reta a</i> ${esc(fr(c.to).n)}`;
   const gana = ws.length ? (ws.length === 1 ? 'Gana ' + esc(fr(ws[0]).n) : 'Ganan ' + esc(fr(ws[0]).n) + ' +' + (ws.length - 1)) : '';
-  const nv = R ? R.nvm(c) : '1v1', yoDentro = !!(R && c.v2 && R.dentro(c)), vivo = c.st === 'pending' || c.st === 'accepted';
-  // db/066: en un reto contra la banca en el que estas, la cifra es lo que te llevas (tu cuota de la banca + lo de los rivales)
+  const nv = R ? R.nvm(c) : '1v1', vivo = c.st === 'pending' || c.st === 'accepted', yoDentro = !!(R && R.dentro(c) && (c.v2 || (vivo && ls.length > 1)));
+  // en un reto en el que estas, la cifra es lo que te llevas tu si aciertas, no todo lo puesto (en los de antes, db/066, con tu cuota de la banca)
   const bote = yoDentro ? R.pagoDe(c, MEK) : R ? R.bote(c) : c.stake * 2;
   return `<div class="rt ${c.st} ${c.ab ? 'ab' : ''}"><div class="rt-who">${caras(ls[0])}<i>vs</i>${rival}</div>
     <div style="min-width:0"><strong>${grupo(ls[0])} · ${esc(pn(m, ls[0].p))}${vs}</strong>
@@ -783,7 +786,7 @@ function avisos() {
     }
     for (const c of CH) {
       const was = SNAP.ch.get(c.id), m = byId(c.m); if (!m) continue;
-      if (!was && c.to === MEK && c.st === 'pending') avisa(`${fr(c.from).n} te reta`, `${m.a} vs ${m.b} · pones ${N(c.stake)}, ganas ${N((window.GM_RETOS && GM_RETOS.pagoSiEntra(c, GM_RETOS.ladoRival(m, c.fp))) || c.stake * 2)}`);
+      if (!was && c.to === MEK && c.st === 'pending') avisa(`${fr(c.from).n} te reta`, `${m.a} vs ${m.b} · pones ${N(c.stake)}, cobras ${N((window.GM_RETOS && GM_RETOS.pagoSiEntra(c, GM_RETOS.ladoRival(m, c.fp))) || c.stake * 2)}`);
       if (was && was !== c.st && /^won_/.test(c.st)) { const gana = window.GM_RETOS ? GM_RETOS.ganan(c).includes(MEK) : (c.st === 'won_from' ? c.from : c.to) === MEK; if (gana) confeti(); if (window.GM_RETOS ? GM_RETOS.dentro(c) : (c.from === MEK || c.to === MEK)) avisa(gana ? '¡Reto ganado!' : 'Reto perdido', `${m.a} ${m.score || ''} ${m.b}`) }
       if (was === 'pending' && c.st === 'accepted' && c.from === MEK && !(window.GM_RETOS && GM_RETOS.fueAbierto(c.id))) avisa(`${fr(c.to).n} acepta tu reto`, `${m.a} vs ${m.b} · ${N(c.stake * 2)} en juego`);
     }
@@ -792,7 +795,8 @@ function avisos() {
   SNAP = now;
   if (window.GM_RETOS) GM_RETOS.tras();   // retos.js: retos que te llegan, retos abiertos nuevos y quien entra en el tuyo
 }
-function avisa(t, b) { try { if (window.Notification && Notification.permission === 'granted' && document.hidden) new Notification(t, { body: b, icon: 'img/icon-192.png', tag: t + b }) } catch {} }
+const alIdioma = (s) => { const e = document.createElement('p'); e.textContent = s; if (window.GM_LANG) GM_LANG.traduce(e); return e.textContent };   // el aviso del sistema no pasa por la pantalla
+function avisa(t, b) { try { if (window.Notification && Notification.permission === 'granted' && document.hidden) t = alIdioma(t), b = alIdioma(b), new Notification(t, { body: b, icon: 'img/icon-192.png', tag: t + b }) } catch {} }
 function confeti(ox, oy) {
   if (matchMedia('(prefers-reduced-motion: reduce)').matches) return;
   const c = document.createElement('canvas'), x = c.getContext('2d'), W = (c.width = innerWidth), H = (c.height = innerHeight);
@@ -968,12 +972,12 @@ function ficha(m) {
     if (me().s < 1) h += `<p class="hint sin-saldo">${me().s < 0 ? `Estás en negativo (<span class="neg-s">${N(me().s)}</span>): no puedes apostar hasta volver a tener saldo.` : 'No te queda saldo para apostar.'} ${PAGA ? 'Reclama la paga del lunes en Recompensas.' : 'La paga del lunes llega sola.'}</p>`;
     else h += `<div class="stk"><span class="lab">Apuestas</span><b data-sv>${N(st)}${coin()}</b>
       <input type="range" id="stake" min="1" max="${Math.max(1, me().s)}" step="1" value="${st}" data-in style="--p:${pv}%" aria-label="Cuánto apuestas"><div class="chips">${chips()}</div></div>
-      <div class="ret"><span>Si aciertas con <em>${esc(pn(m, S.sel.p))} ${O(o)}</em></span><b data-ret>${N(st * o)}${coin()}</b></div>
-      <div class="ret2" data-gain>${N(st * o - st)} limpias</div>
+      <div class="ret"><span>Si aciertas con <em>${esc(pn(m, S.sel.p))} ${O(o)}</em></span><b data-ret>${N(pagaria(st, o))}${coin()}</b></div>
+      <div class="ret2" data-gain>${N(pagaria(st, o) - st)} limpias</div>
       <button class="go" data-act="bet" data-go ${st < 1 ? 'disabled' : ''}>Apostar ${N(st)}</button>`;
   }
   const mineHere = myBetsOn(m.id);
-  if (mineHere.length) h += `<div class="d-mine"><span class="lab">Tus apuestas aquí</span>${mineHere.map((b) => `<div class="dm" data-bet="${b.id}"><strong>${esc(pn(m, b.p))} <em>${O(b.o)}</em></strong><span>${N(b.stake)} → <b>${N(b.stake * b.o)}${coin()}</b></span>${cancelBtn(b)}</div>`).join('')}</div>`;
+  if (mineHere.length) h += `<div class="d-mine"><span class="lab">Tus apuestas aquí</span>${mineHere.map((b) => `<div class="dm" data-bet="${b.id}"><strong>${esc(pn(m, b.p))} <em>${O(b.o)}</em></strong><span>${N(b.stake)} → <b>${N(pagaria(b.stake, b.o))}${coin()}</b></span>${cancelBtn(b)}</div>`).join('')}</div>`;
   h += `<div id="espn-box" class="espn" data-m="${m.id}">${m.espn ? ESPN_HTML.get(m.id) || (window.GM_FP && (m.s === 'f' || m.s === 'b') ? GM_FP.esqueleto(m) : '<p class="hint">Cargando datos de ESPN…</p>') : tvHtml(m.tv || [], m)}</div>`;
   const rts = CH.filter((c) => c.m === m.id);
   if (rts.length) h += `<div class="d-retos">${retosHtml(rts, '')}</div>`;
@@ -1006,7 +1010,7 @@ function mbCard(b, i) {
     ${m.live ? '<span class="bol-live"><i></i>EN VIVO</span>' : ''}
     <div class="bol-vs">${lado('a')}${mid}${lado('b')}</div>
     <div class="bol-cut"></div>
-    <div class="bol-n"><span><small>Cuota</small><b>${O(b.o)}</b></span><span><small>Apostado</small><b>${N(b.stake)}${coin()}</b></span><span class="bol-co"><small>Cobrarías</small><b>${N(b.stake * b.o)}${coin()}</b></span>${canCancel(b) ? cancelBtn(b) : ''}</div>
+    <div class="bol-n"><span><small>Cuota</small><b>${O(b.o)}</b></span><span><small>Apostado</small><b>${N(b.stake)}${coin()}</b></span><span class="bol-co"><small>Cobrarías</small><b>${N(pagaria(b.stake, b.o))}${coin()}</b></span>${canCancel(b) ? cancelBtn(b) : ''}</div>
     <div class="bol-time"><span class="bol-bar"><i style="width:${fill.toFixed(1)}%"></i></span><span class="bol-cd"><span>${m.live ? '<b>en juego</b>' : `empieza en <b>${CD(m.at)}</b>`}</span><small>${WD(m.at)} ${DD(m.at)} ${MO(m.at)} · ${HM(m.at)}</small></span></div>
   </article>`;
 }
@@ -1049,7 +1053,7 @@ function apuestas() {
   const mine = ALL.filter((b) => b.k === MEK && byId(b.m));
   const open = mine.filter((b) => b.st === 'open').sort((a, b) => (byId(b.m).live - byId(a.m).live) || Date.parse(byId(a.m).at) - Date.parse(byId(b.m).at));
   const set = mine.filter((b) => b.st !== 'open').sort((a, b) => Date.parse(b.set || b.at) - Date.parse(a.set || a.at)), res = set.filter((b) => b.st !== 'void'), won = res.filter((b) => b.st === 'won');
-  const enJuego = open.reduce((a, b) => a + b.stake, 0), cobrable = open.reduce((a, b) => a + b.stake * b.o, 0), ben = res.reduce((a, b) => a + neto(b), 0), apostado = res.reduce((a, b) => a + b.stake, 0);
+  const enJuego = open.reduce((a, b) => a + b.stake, 0), cobrable = open.reduce((a, b) => a + pagaria(b.stake, b.o), 0), ben = res.reduce((a, b) => a + neto(b), 0), apostado = res.reduce((a, b) => a + b.stake, 0);
   const vivas = open.filter((b) => byId(b.m).live).length, f = me(), best = won.length ? Math.max(...won.map((b) => b.o)) : 0;
   const deps = DEP.filter((k) => set.some((b) => byId(b.m).s === k)), sp = deps.includes(S.bsp) ? S.bsp : 'all';
   const ests = [['all', 'Todas'], ['won', 'Ganadas'], ['lost', 'Perdidas'], ['void', 'Anuladas']].filter(([k]) => k === 'all' || set.some((b) => b.st === k));
@@ -1128,7 +1132,7 @@ function betCard(f, b) {
   return `<div class="bc ${m.live ? 'live' : ''}" data-goto="${m.id}">
     <div class="bc-t"><b>${m.live ? 'EN VIVO' : CD(m.at)}</b><span>${m.live ? esc(m.score || '') : WD(m.at) + ' ' + DD(m.at) + ' · ' + HM(m.at)}</span></div>
     <div class="bc-m">${logo(m, 'a')}<span>${esc(m.a)}</span><i>vs</i><span>${esc(m.b)}</span>${logo(m, 'b')}</div>
-    <div class="bc-p">${b.p ? `<strong>${esc(pn(m, b.p))}</strong><em>${O(b.o)}</em>` : `<strong class="hid">${LOCK}Oculta</strong><em>hasta las ${HM(m.at)}</em>`}<span>${N(b.stake)} <i>→</i> <b>${b.p ? N(b.stake * b.o) : '?'}${coin()}</b></span></div>
+    <div class="bc-p">${b.p ? `<strong>${esc(pn(m, b.p))}</strong><em>${O(b.o)}</em>` : `<strong class="hid">${LOCK}Oculta</strong><em>hasta las ${HM(m.at)}</em>`}<span>${N(b.stake)} <i>→</i> <b>${b.p ? N(pagaria(b.stake, b.o)) : '?'}${coin()}</b></span></div>
     <span class="bc-bar" title="${m.live ? 'en juego' : 'faltan ' + CD(m.at)}"><i style="width:${fill.toFixed(1)}%"></i></span>
   </div>`;
 }
@@ -1167,7 +1171,7 @@ function abTicket(b, i) {
   const m = byId(b.m); if (!m) return '';
   const est = abEst(b), t = Date.parse(b.set || b.at), v = b.st === 'won' ? b.pay - b.stake : 0;
   const cr = (sd, p) => `<span class="bor-cr ${b.p === p ? 'on' : ''}">${logo(m, sd)}</span>`;
-  const sello = { won: `COBRADA<b>▲ ${N(v)}${coin()}</b>`, lost: `PERDIDA<b>▼ ${N(b.stake)}${coin()}</b>`, void: `ANULADA<b>${N(b.stake)}${coin()}</b>`, cashout: `RETIRADA<b>${N(b.pay)}${coin()}</b>`, live: `EN VIVO<b>${N(b.stake * b.o)}${coin()}</b>`, open: `EN JUEGO<b>${N(b.stake * b.o)}${coin()}</b>` }[est] || '';
+  const sello = { won: `COBRADA<b>▲ ${N(v)}${coin()}</b>`, lost: `PERDIDA<b>▼ ${N(b.stake)}${coin()}</b>`, void: `ANULADA<b>${N(b.stake)}${coin()}</b>`, cashout: `RETIRADA<b>${N(b.pay)}${coin()}</b>`, live: `EN VIVO<b>${N(pagaria(b.stake, b.o))}${coin()}</b>`, open: `EN JUEGO<b>${N(pagaria(b.stake, b.o))}${coin()}</b>` }[est] || '';
   return `<article class="bor abt ${est}" data-goto="${m.id}" style="--sc:${SPC[m.s]}">
     <header>${av(b.k, 'sm')}<b class="abt-n">${esc(fr(b.k).n)}</b><img class="tl" src="${esc(L[m.lg]?.[1] || '')}" alt="" loading="lazy"><span>${DD(t)} ${MO(t)} · ${HM(t)}</span></header>
     <div class="bor-vs">${cr('a', '1')}<b>${esc(m.a)}</b><i>${esc(b.st === 'open' && !m.live ? 'vs' : String(m.score || 'vs').split(' ')[0])}</i><b>${esc(m.b)}</b>${cr('b', '2')}</div>
@@ -1218,7 +1222,7 @@ function colegas() {
       const x = bs.filter((b) => b.p === p);
       const cara = p === '1' ? logo(m, 'a') : p === '2' ? logo(m, 'b') : '<span class="ab-x">X</span>';
       return `<div class="ab-c ${x.length ? 'con' : ''}"><div class="ab-ct">${cara}<span class="nm">${esc(pn(m, p))}</span><em>${O(po(m, p))}</em></div>
-        ${x.map((b) => `<div class="ab-b" style="--c:var(--f-${b.k})">${av(b.k, 'sm')}<b data-prof="${b.k}">${esc(fr(b.k).n)}</b><span>${N(b.stake)} <i>→</i> <em>${N(b.stake * b.o)}${coin()}</em></span>${b.k !== MEK && isOpen(m) ? `<button class="sumo" data-sumo="${m.id}|${p}">Me sumo</button>` : ''}<div class="ab-rx">${rxHtml('b:' + b.id)}</div></div>`).join('') || '<p class="ab-nadie">nadie</p>'}</div>`;
+        ${x.map((b) => `<div class="ab-b" style="--c:var(--f-${b.k})">${av(b.k, 'sm')}<b data-prof="${b.k}">${esc(fr(b.k).n)}</b><span>${N(b.stake)} <i>→</i> <em>${N(pagaria(b.stake, b.o))}${coin()}</em></span>${b.k !== MEK && isOpen(m) ? `<button class="sumo" data-sumo="${m.id}|${p}">Me sumo</button>` : ''}<div class="ab-rx">${rxHtml('b:' + b.id)}</div></div>`).join('') || '<p class="ab-nadie">nadie</p>'}</div>`;
     };
     return `<article class="ab-m ${m.live ? 'live' : ''}">
       <header data-goto="${m.id}"><img class="tl" src="${esc(L[m.lg]?.[1] || '')}" alt="" loading="lazy"><span class="ab-lg">${esc(L[m.lg]?.[0] || '')}</span><b>${m.live ? 'EN VIVO ' + esc(m.score || '') : `${WD(m.at)} ${HM(m.at)} · faltan ${CD(m.at)}`}</b><em>${N(tot)}${coin()} en juego</em></header>
@@ -1779,7 +1783,7 @@ function monedero() {
       <div class="stt"><span class="lab">Repartido</span><b>${N(me().recibido)}${coin()}</b><span>pagas y regalos</span></div>
       <div class="stt"><span class="lab">Premios</span><b>${N(won)}${coin()}</b><span>lo que te han pagado</span></div>
       <div class="stt"><span class="lab">En juego</span><b>${N(open.reduce((a, b) => a + b.stake, 0))}${coin()}</b><span>${open.length} apuestas abiertas</span></div>
-      <div class="stt ac"><span class="lab">Si aciertas todo</span><b>${N(me().s + open.reduce((a, b) => a + b.stake * b.o, 0))}${coin()}</b><span>saldo posible</span></div>
+      <div class="stt ac"><span class="lab">Si aciertas todo</span><b>${N(me().s + open.reduce((a, b) => a + pagaria(b.stake, b.o), 0))}${coin()}</b><span>saldo posible</span></div>
     </div>
     <section class="movs"><div class="sec-h"><h2>Movimientos</h2><i>${lista.length} ${lista.length === 1 ? 'movimiento' : 'movimientos'}</i></div>
       <nav class="mv-tabs">${[['todo', 'Todo'], ['apuestas', 'Apuestas'], ['rapidas', 'Apuestas rápidas'], ['cajas', 'Cajas y skins'], ['juegos', 'Juegos'], ['pagas', 'Pagas y premios']].filter(([k]) => k === 'todo' || cnt(k)).map(([k, n]) => `<button class="chip ${tab === k ? 'on' : ''}" data-mt="${k}">${n} <i>${cnt(k)}</i></button>`).join('')}</nav>
@@ -2062,7 +2066,7 @@ function vivoYoHtml() {
     return `<button class="vy ${est}" data-vivo="${m.id}"><span class="vy-h"><i></i><em>EN VIVO</em><span>${esc(d.mapa || SP[m.s][0])}</span></span>
       ${fila('a', '1')}${fila('b', '2')}
       ${b.p === 'X' ? '<span class="vy-x">Vas con el empate</span>' : mkp ? `<span class="vy-x" data-notr>${esc(pn(m, b.p))}</span>` : ''}
-      <span class="vy-c"><span>Cobrarías <b>${N(b.stake * b.o)}${coin()}</b></span>${est ? `<em class="vy-e">${est === 'gana' ? '▲ Ganando' : '▼ Perdiendo'}</em>` : ''}</span></button>`;
+      <span class="vy-c"><span>Cobrarías <b>${N(pagaria(b.stake, b.o))}${coin()}</b></span>${est ? `<em class="vy-e">${est === 'gana' ? '▲ Ganando' : '▼ Perdiendo'}</em>` : ''}</span></button>`;
   }).join('');
   return `<div class="vy-pista" data-vyp>${cards}</div>${bs.length > 1 ? `<div class="vy-nav"><button data-vyx="-1" aria-label="Anterior">‹</button><span>${bs.length} en vivo</span><button data-vyx="1" aria-label="Siguiente">›</button></div>` : ''}`;
 }
@@ -2117,8 +2121,8 @@ function render() {
 }
 function updStake() {
   const m = S.sel && byId(S.sel.m); if (!m) return; const st = stakeNow(), o = po(m, S.sel.p);
-  document.querySelectorAll('[data-ret]').forEach((e) => (e.innerHTML = N(st * o) + coin()));
-  document.querySelectorAll('[data-gain]').forEach((e) => (e.textContent = N(st * o - st) + ' limpias'));
+  document.querySelectorAll('[data-ret]').forEach((e) => (e.innerHTML = N(pagaria(st, o)) + coin()));
+  document.querySelectorAll('[data-gain]').forEach((e) => (e.textContent = N(pagaria(st, o) - st) + ' limpias'));
   document.querySelectorAll('[data-sv]').forEach((e) => (e.innerHTML = N(st) + coin()));
   document.querySelectorAll('[data-go]').forEach((e) => { e.textContent = 'Apostar ' + N(st); e.disabled = st < 1 });
   document.querySelectorAll('input[type=range][data-in]').forEach((e) => { e.style.setProperty('--p', ((st / Math.max(1, me().s)) * 100).toFixed(1) + '%'); if (+e.value !== st) e.value = st });
@@ -2245,7 +2249,7 @@ document.addEventListener('click', async (e) => {
   if (d.cancel) {
     e.stopPropagation();
     if (S.sure !== 'b' + d.cancel) { S.sure = 'b' + d.cancel; render(); setTimeout(() => { if (S.sure === 'b' + d.cancel) { S.sure = null; render() } }, 3500); return }
-    S.sure = null; const { data, error } = await db.rpc('cancel_bet', { p_bet: +d.cancel }); if (error) return toast(errMsg(error));
+    S.sure = null; const { data, error } = await db.rpc('cancel_bet', { p_bet: +d.cancel }); if (error) { if (window.GM_CO) GM_CO.mira(); return toast(errMsg(error)) }
     toast(`Cancelada: te devuelvo <b>${N(data.devuelto)}</b>`); return refresh();
   }
   if (d.calc != null && d.calc !== undefined && t.matches('[data-calc]')) { S.calc = +d.calc; try { localStorage.setItem('apuestas-calc', S.calc) } catch {} return render() }

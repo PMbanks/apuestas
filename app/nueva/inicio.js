@@ -134,7 +134,7 @@
     const rs = g(() => CH.filter((c) => (window.GM_RETOS ? GM_RETOS.dentro(c) : c.from === MEK || c.to === MEK) && (c.st === 'pending' || c.st === 'accepted') && byId(c.m)), []).map((c) => { const m = byId(c.m); return { tipo: 'r', r: c, m, at: t2(m.at), live: !!m.live } });
     return [...abiertas(MEK, ME), ...rs].sort((a, b) => (b.live - a.live) || a.at - b.at);
   }
-  const cobraria = (x) => (x.tipo === 'b' ? x.b.stake * x.b.o : x.tipo === 'r' ? g(() => GM_RETOS.pagoDe(x.r, MEK), x.r.stake * 2) : x.c.stake * Number(x.c.odds));
+  const cobraria = (x) => (x.tipo === 'b' ? pagaria(x.b.stake, x.b.o) : x.tipo === 'r' ? g(() => GM_RETOS.pagoDe(x.r, MEK), x.r.stake * 2) : pagaria(x.c.stake, x.c.odds));
   const valor = (r, v, extra) => `<span class="ini-rv" data-r="${r}"><small>${r === 'won' ? '▲' : r === 'lost' ? '▼' : ''}</small>${N(Math.abs(v || extra || 0))}${coin()}</span>`;
 
   /* ---------- Tu ---------- */
@@ -183,7 +183,7 @@
     return `<article class="ini-tk ${m.live ? 'live' : ''}" data-goto="${esc(m.id)}">
       <div class="ini-tk-h">${head}</div>
       <div class="ini-tk-m">${eq('a')}${mid}${eq('b')}</div>
-      <div class="ini-tk-f"><span class="k"><em><i>★</i>${esc(pn(m, b.p))}</em><span class="ini-k2">· ${N(b.stake)}${coin()}${aCuota(b.o)}</span></span><span class="p"><span>cobrarías</span><b>${N(b.stake * b.o)}${coin()}</b></span></div>
+      <div class="ini-tk-f"><span class="k"><em><i>★</i>${esc(pn(m, b.p))}</em><span class="ini-k2">· ${N(b.stake)}${coin()}${aCuota(b.o)}</span></span><span class="p"><span>cobrarías</span><b>${N(pagaria(b.stake, b.o))}${coin()}</b></span></div>
     </article>`;
   }
   // PM 01-11: "en el parlay que se vea a que le he metido: ahora solo pone over 1.5 y KRU, no se ve quienes juegan ni horas ni nada":
@@ -202,7 +202,7 @@
     return `<article class="ini-tk ini-tkc ${vivo ? 'live' : ''}" data-scr="apuestas">
       <div class="ini-tk-h">${vivo ? '<i class="dot"></i>' : `<span class="ini-cmb-ic">${IC_CMB}</span>`}<span class="lab ell">Combinada de ${ls.length}${mpN(ls) ? `<span class="mp-tag"> · ${mpN(ls)} del mismo partido</span>` : ''}</span><span class="lab r">${hechas} de ${ls.length} acertados</span></div>
       <div class="ini-pls">${ls.map(filaPata).join('')}</div>
-      <div class="ini-tk-f"><span class="k"><span class="ini-k2">${N(c.stake)}${coin()}${aCuota(c.odds)}</span></span><span class="p"><span>cobrarías</span><b>${N(c.stake * Number(c.odds))}${coin()}</b></span></div>
+      <div class="ini-tk-f"><span class="k"><span class="ini-k2">${N(c.stake)}${coin()}${aCuota(c.odds)}</span></span><span class="p"><span>cobrarías</span><b>${N(pagaria(c.stake, Number(c.odds)))}${coin()}</b></span></div>
     </article>`;
   }
   const IC_TICKET = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round"><path d="M4 7.5A1.5 1.5 0 0 1 5.5 6h13A1.5 1.5 0 0 1 20 7.5V10a2 2 0 0 0 0 4v2.5a1.5 1.5 0 0 1-1.5 1.5h-13A1.5 1.5 0 0 1 4 16.5V14a2 2 0 0 0 0-4z"/><path d="M14.5 6.5v11" stroke-dasharray="1.5 2"/></svg>';
@@ -294,14 +294,14 @@
   }
   function lineaAb(x, f) {
     if (x.tipo === 'c') { const c = x.c, ls = legsDe(c), hechas = ls.filter((l) => l.result === 'won').length;
-      return `<div class="ini-ln" data-scr="colegas"><span class="ini-ico ini-ico-c">${IC_CMB}</span><p><span class="ini-tag ${x.live ? 'rd' : ''}">${x.live ? '<i class="ini-pt"></i>' : ''}${hechas} de ${ls.length}</span><b>${N(c.stake)}</b>${conA()}una combinada de ${ls.length}<small>cobraría ${N(c.stake * Number(c.odds))}${coin()}</small></p><span class="ini-o">${O(c.odds)}</span></div>` }
+      return `<div class="ini-ln" data-scr="colegas"><span class="ini-ico ini-ico-c">${IC_CMB}</span><p><span class="ini-tag ${x.live ? 'rd' : ''}">${x.live ? '<i class="ini-pt"></i>' : ''}${hechas} de ${ls.length}</span><b>${N(c.stake)}</b>${conA()}una combinada de ${ls.length}<small>cobraría ${N(pagaria(c.stake, Number(c.odds)))}${coin()}</small></p><span class="ini-o">${O(c.odds)}</span></div>` }
     const { b, m } = x, live = m.live, va = live ? comoVa(m, b.p) : '';
     const tag = live ? `<span class="ini-tag rd"><i class="ini-pt"></i>en vivo${marcador(m) ? ' ' + marcador(m).join(':') : ''}</span>` : `<span class="ini-tag">${esc(empieza(t2(m.at)))}</span>`;
     if (!b.p) return `<div class="ini-ln" data-goto="${esc(m.id)}">${ligaImg(m)}<p>${tag}<b>${N(b.stake)}</b> apostados<small>${esc(m.a)} vs ${esc(m.b)}<span> · </span>se ve al empezar</small></p><span class="ini-lock">${LOCK}</span></div>`;
     const contra = whoOn(m.id).filter((w) => w.p && w.p !== b.p && w.k !== f.id).map((w) => (w.k === MEK ? 'ti' : fr(w.k).n));
     const quien = [...new Set(contra)];
     const der = live ? `<span class="ini-o">${O(b.o)}</span>` : isOpen(m) ? (isMine(m, b.p) ? '<span class="ini-tam">Tú también</span>' : `<button class="sumo ini-join" data-sumo="${esc(m.id)}|${b.p}">Me sumo</button>`) : `<span class="ini-o">${O(b.o)}</span>`;
-    return `<div class="ini-ln" data-goto="${esc(m.id)}">${caraPick(m, b.p)}<p>${tag}<b>${N(b.stake)}</b>${b.p === 'X' ? conA(true) + 'empate' : conA() + esc(pn(m, b.p))}<small>${va ? `<span>${{ gana: 'va ganando', pierde: 'va perdiendo', empata: 'va empatando' }[va]}</span><span> · </span>` : ''}<span>cobraría ${N(b.stake * b.o)}</span>${coin()}${quien.length ? `<span> · contra ${quien.map(esc).join(', ')}</span>` : ''}</small></p>${der}</div>`;
+    return `<div class="ini-ln" data-goto="${esc(m.id)}">${caraPick(m, b.p)}<p>${tag}<b>${N(b.stake)}</b>${b.p === 'X' ? conA(true) + 'empate' : conA() + esc(pn(m, b.p))}<small>${va ? `<span>${{ gana: 'va ganando', pierde: 'va perdiendo', empata: 'va empatando' }[va]}</span><span> · </span>` : ''}<span>cobraría ${N(pagaria(b.stake, b.o))}</span>${coin()}${quien.length ? `<span> · contra ${quien.map(esc).join(', ')}</span>` : ''}</small></p>${der}</div>`;
   }
   function colAmigos(v, juegos) {
     const otros = F.filter((f) => !f.me), semana = Date.now() - 7 * DIA;

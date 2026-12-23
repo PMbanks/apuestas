@@ -406,6 +406,7 @@ export async function f1(ctx = {}) {
           const lin = lineup.find((p) => p.id === id); const peso = lin && lin.eq === x.Constructor?.constructorId ? 1 : 0.5;
           const a = (circ[id] ||= { s: 0, w: 0 }); a.s += (num(x.points) || 0) * peso; a.w += peso }
       }
+      D.conForma = Object.keys(form).length > 0; D.conPrevia = Object.keys(previa).length > 0;
       const circF = Object.fromEntries(Object.entries(circ).filter(([, a]) => a.w > 0).map(([id, a]) => [id, a.s / a.w]));
       const grid = resQ?.n >= 10 ? Object.fromEntries(resQ.o.map((id, i) => [id, i + 1])) : {};
       const datos = { pts: ptsP, rondas: rondasHechas, form, retirados, previa, eqppr, circ: circF, grid };
@@ -428,7 +429,10 @@ export async function f1(ctx = {}) {
     }
     // duelos solo para la carrera que viene (o recien jugada), no para un Gran Premio lejano
     if (c.carrera > ahora + 8 * DAY) D.duelos = null;
-    rows.push(...filasGP(c, n, D));
+    // sin clasificaciones (o sin ninguna de las ultimas carreras) las cuotas salen de relleno: la base se queda con las que tenia (db/104).
+    // En la primera carrera del ano aun no hay clasificaciones y es normal
+    const flojas = c.ronda > 1 && sinResolver && (!filasD.length || !filasC.length || !D.conForma || !D.conPrevia);
+    rows.push(...filasGP(c, n, D).map((r) => (flojas ? { ...r, odds_flojas: true } : r)));
     resultado.lineup = lineup;
   }
   // campeonatos (mientras dure la temporada)
@@ -440,9 +444,11 @@ export async function f1(ctx = {}) {
     const D = { ahora, lineup: lineup.filter((p) => !p.id.startsWith('x_')), sube };
     // final: la clasificacion tras la ultima carrera
     const hecho = rondasHechas >= ult.ronda && listaD && num(listaD.round) === ult.ronda;
+    // cada campeonato se cierra con SU clasificacion final: la de escuderias puede llegar mas tarde que la de pilotos
+    const hechoE = filasC.length > 0 && num(listaC.round) === ult.ronda;
+    if (hechoE) D.resWCC = { o: filasC.map((f) => f.Constructor.constructorId), nombre: sg(filasC[0].Constructor?.name) };
     if (hecho) {
       D.resWDC = { o: filasD.map((f) => f.Driver.driverId), nombre: apellido(filasD[0].Driver) };
-      D.resWCC = { o: filasC.map((f) => f.Constructor.constructorId), nombre: sg(filasC[0]?.Constructor?.name) };
     } else if (filasD.length) {
       const restantes = carreras.filter((c) => c.carrera > ahora - 3 * HORA).map((c) => ({ sprint: !!c.sprint }));
       const rdl = carreras.find((c) => c.carrera > ahora - 3 * HORA);
@@ -451,7 +457,7 @@ export async function f1(ctx = {}) {
       const pdnf = probAbandono(D.lineup, { form: {}, retirados: {} });
       D.pCamp = simulaCampeonato(D.lineup, st, pdnf, restantes, ptsP, ptsE, hash(`camp-${year}-${rondasHechas}`));
     }
-    rows.push(...filasCampeonato(year, ult, D));
+    rows.push(...filasCampeonato(year, ult, D).map((r) => (filasC.length || !filasD.length ? r : { ...r, odds_flojas: true })));
   }
   resultado.rows = rows;
   resultado.rondas = ids;

@@ -217,7 +217,7 @@
     return raiz;
   }
   const valida = (it) => it.st >= 1 && cuota(it).o != null;
-  const totales = () => B.items.reduce((t, it) => { const c = cuota(it); t.st += it.st; t.co += c.o ? Math.round(it.st * c.o) : 0; return t }, { st: 0, co: 0 });
+  const totales = () => B.items.reduce((t, it) => { const c = cuota(it); t.st += it.st; t.co += c.o ? pagaria(it.st, c.o) : 0; return t }, { st: 0, co: 0 });
   function problemas() {
     const t = totales(), s = saldo(), out = [];
     if (comb()) {
@@ -253,7 +253,7 @@
       </div>
       ${c.o == null ? '<p class="blt-e">Esa opción ya no tiene cuota</p>' : `<div class="blt-fila">
         <div class="blt-fi"><span class="lab">Importe</span><label class="blt-in"><input type="text" inputmode="numeric" autocomplete="off" maxlength="7" data-blt-i="${esc(clave(it))}" value="${it.st || ''}" aria-label="Importe">${coin()}</label></div>
-        <div class="blt-co"><span class="lab">Cobrarías</span><span class="blt-cv"><b>${N(it.st * c.o)}</b>${coin()}</span></div>
+        <div class="blt-co"><span class="lab">Cobrarías</span><span class="blt-cv"><b>${N(pagaria(it.st, c.o))}</b>${coin()}</span></div>
       </div>`}
       ${it.err ? `<p class="blt-e">${esc(it.err)}</p>` : ''}${tope}
     </div>`;
@@ -304,7 +304,7 @@
       const pr = problemas(), q = cuotaComb(), txt = B.busy ? B.prog : B.sure ? '¿Seguro? Toca otra vez' : `Apostar combinada de ${n}`;
       // db/067: con varias del mismo partido, la cuota sin ajustar tachada, el 0,85 y la cuota que vale de verdad
       const aj = repes() ? `${fila('Cuota sin ajustar', `<s>${O(cuotaSinAjuste())}</s>`, 'sin')}${fila('Ajuste por ir del mismo partido', `×${factorTxt()}`, 'aj')}${fila('Cuota ajustada por ir del mismo partido', O(q), 'cuota')}` : fila('Cuota total', O(q), 'cuota');
-      el.innerHTML = `<div class="blt-sum">${fila('Importe', `${N(B.cst)}${coin()}`)}${aj}${fila(`Cobrarías si aciertas las ${n}`, `${N(B.cst * q)}${coin()}`, 'gana')}</div>
+      el.innerHTML = `<div class="blt-sum">${fila('Importe', `${N(B.cst)}${coin()}`)}${aj}${fila(`Cobrarías si aciertas las ${n}`, `${N(pagaria(B.cst, q))}${coin()}`, 'gana')}</div>
         <div class="blt-avs">${pr.join('')}</div>
         <button type="button" class="go blt-go ${B.sure ? 'sure' : ''}" data-blt="apuesta" ${pr.length || B.busy ? 'disabled' : ''}>${esc(txt)}</button>`;
       return;
@@ -356,7 +356,7 @@
   function actualizaLineas(r) {
     for (const it of B.items) {
       const l = r.querySelector(`.blt-l[data-k="${CSS.escape(clave(it))}"]`); if (!l) continue;
-      const c = cuota(it), co = l.querySelector('.blt-co b'); if (co && c.o) co.textContent = N(it.st * c.o);
+      const c = cuota(it), co = l.querySelector('.blt-co b'); if (co && c.o) co.textContent = N(pagaria(it.st, c.o));
       const inp = l.querySelector('input'); if (inp && document.activeElement !== inp && +inp.value !== it.st) inp.value = it.st || '';
       const av = l.querySelector('.blt-e.tope'), sobra = c.pct && it.st > c.resta;
       if (sobra && !av) { l.insertAdjacentHTML('beforeend', `<p class="blt-e tope"><span>Con cuota mejorada te quedan</span> <b>${N(c.resta)}${coin()}</b> <span>en este partido</span></p>`); traduce(l.lastElementChild) }

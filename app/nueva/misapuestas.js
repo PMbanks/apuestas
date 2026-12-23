@@ -109,8 +109,8 @@
       <header class="mt-band">${head}<span class="mt-bar"><i style="width:${fill.toFixed(1)}%"></i></span></header>
       <div class="mt-meta"><img class="tl" src="${esc((L[m.lg] && L[m.lg][1]) || SP[m.s][1])}" alt="" loading="lazy" onerror="this.style.visibility='hidden'"><span class="lab ell">${esc(corto((L[m.lg] && L[m.lg][0]) || SP[m.s][0]))}</span>${dailyTag(m)}${tiempo}<span class="mt-no">${codigo(b)}</span></div>
       <div class="mt-m">${eq('a')}${eq('b')}</div>${pk}
-      <div class="mt-n">${cuadro('Cuota', O(b.o))}${cuadro('Apostado', N(b.stake) + coin())}${cuadro('Cobraría', N(b.stake * b.o) + coin(), 'hi')}</div>
-      ${puede || live ? `<div class="mt-act ${live ? 'co' : ''}" data-cobet="${b.id}">${puede ? cancelBtn(b) : ''}</div>` : ''}
+      <div class="mt-n">${cuadro('Cuota', O(b.o))}${cuadro('Apostado', N(b.stake) + coin())}${cuadro('Cobraría', N(pagaria(b.stake, b.o)) + coin(), 'hi')}</div>
+      ${puede || live || isOpen(m) ? `<div class="mt-act ${puede ? '' : 'co'}" data-cobet="${b.id}">${puede ? cancelBtn(b) : ''}</div>` : ''}
     </article>`;
   }
   function combinada(c, i) {
@@ -130,7 +130,7 @@
       <header class="mt-band">${head}<span class="mt-bar"><i style="width:${fill.toFixed(1)}%"></i></span></header>
       <div class="mt-meta"><span class="mt-ci">${IC_CMB}</span><span class="lab ell">Combinada de ${ls.length}${mpN(ls) ? `<span class="mp-tag"> · ${mpN(ls)} del mismo partido</span>` : ''}</span><span class="mt-no">Nº C${String(c.id).padStart(5, '0')}</span></div>
       <div class="mt-legs">${ls.map(fila).join('')}</div>
-      <div class="mt-n">${cuadro('Cuota', O(c.odds))}${cuadro('Apostado', N(c.stake) + coin())}${cuadro('Cobraría', N(c.stake * Number(c.odds)) + coin(), 'hi')}</div>
+      <div class="mt-n">${cuadro('Cuota', O(c.odds))}${cuadro('Apostado', N(c.stake) + coin())}${cuadro('Cobraría', N(pagaria(c.stake, Number(c.odds))) + coin(), 'hi')}</div>
       <div class="mt-act ${boton ? '' : 'vacio'}" data-cmbact="${c.id}" data-h="${esc(boton)}">${boton}</div>
     </article>`;
   }
@@ -154,7 +154,7 @@
     const retos = CH.filter((c) => GM_RETOS.dentro(c) && (c.st === 'pending' || c.st === 'accepted') && byId(c.m))
       .map((c) => ({ k: 'r', r: c, live: !!byId(c.m).live, t: t2(byId(c.m).at) }));
     const xs = [...sueltas, ...comb, ...retos].sort((a, b) => (b.live - a.live) || a.t - b.t);
-    const puesto = xs.reduce((a, x) => a + (x.k === 'b' ? x.b.stake : x.k === 'r' ? x.r.stake : x.c.stake), 0), cobra = xs.reduce((a, x) => a + (x.k === 'b' ? x.b.stake * x.b.o : x.k === 'r' ? GM_RETOS.pagoDe(x.r, MEK) : x.c.stake * Number(x.c.odds)), 0);
+    const puesto = xs.reduce((a, x) => a + (x.k === 'b' ? x.b.stake : x.k === 'r' ? x.r.stake : x.c.stake), 0), cobra = xs.reduce((a, x) => a + (x.k === 'b' ? pagaria(x.b.stake, x.b.o) : x.k === 'r' ? GM_RETOS.pagoDe(x.r, MEK) : pagaria(x.c.stake, x.c.odds)), 0);
     const vivas = xs.filter((x) => x.live).length, prox = xs.find((x) => !x.live && x.t > NOW);
     const cards = xs.map((x, i) => (x.k === 'b' ? suelta(x.b, i) : x.k === 'r' ? reto(x.r, i) : combinada(x.c, i))).join('');
     const proxTxt = !prox ? '' : prox.k === 'b' ? `${esc(byId(prox.b.m).a)} <i>vs</i> ${esc(byId(prox.b.m).b)}` : prox.k === 'r' ? `<span>Reto: ${esc(byId(prox.r.m).a)} <i>vs</i> ${esc(byId(prox.r.m).b)}</span>` : `<span>Combinada de ${legsDe(prox.c).length}</span>`;

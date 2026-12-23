@@ -116,7 +116,7 @@
     const c = centimos(nodo.nodeValue), nuevo = mejora(c, b.pct), sp = document.createElement('span');
     sp.className = 'xb-o'; sp.innerHTML = `<s>${esc(nodo.nodeValue.trim())}</s><b>${fmtC(nuevo)}</b>`;
     btn.replaceChild(sp, nodo);
-    try { const sm = btn.querySelector('small'); if (sm && typeof S !== 'undefined' && S.calc) sm.textContent = N((S.calc * nuevo) / 100) } catch {}
+    try { const sm = btn.querySelector('small'); if (sm && typeof S !== 'undefined' && S.calc) sm.textContent = N(Math.floor((S.calc * nuevo) / 100)) } catch {}
   }
   // lo que cobras si aciertas, con la cuota mejorada, mientras eliges cuanto apostar
   function parcheaApuesta(det, b) {
@@ -126,9 +126,9 @@
     const o = c / 100, st = +(det.querySelector('#stake')?.value || 0);
     const em = det.querySelector('.ret em'); if (em) { const t = em.textContent.replace(/\d+,\d\d\s*$/, O(o)); if (em.textContent !== t) em.textContent = t }
     const ret = det.querySelector('[data-ret]'), nodo = ret && ret.firstChild;
-    if (nodo && nodo.nodeType === 3 && nodo.nodeValue !== N(st * o)) nodo.nodeValue = N(st * o);
+    if (nodo && nodo.nodeType === 3 && nodo.nodeValue !== N(pagaria(st, o))) nodo.nodeValue = N(pagaria(st, o));
     const gain = det.querySelector('[data-gain]');
-    if (gain) { const t = `${N(st * o - st)} limpias`; if (gain.textContent !== t && gain.textContent !== (window.GM_LANG && GM_LANG.get() === 'en' ? `${N(st * o - st)} profit` : t)) { gain.textContent = t; traduce(gain) } }
+    if (gain) { const t = `${N(pagaria(st, o) - st)} limpias`; if (gain.textContent !== t && gain.textContent !== (window.GM_LANG && GM_LANG.get() === 'en' ? `${N(pagaria(st, o) - st)} profit` : t)) { gain.textContent = t; traduce(gain) } }
   }
 
   /* =====================================================================================================
@@ -237,7 +237,7 @@
     const chips = [...new Set([5, 10, 25, max, tope].filter((v) => v >= 1 && v <= tope))].sort((a, b) => a - b);
     if (!chips.includes(PX.stake)) PX.stake = chips[chips.length - 1] || 1;
     const mias = (P.d.mine || []).filter((p) => p.match === q.match).slice(0, 5);
-    const lista = mias.length ? `<div class="xq-mias"><span class="lab">Tus predicciones aquí</span>${mias.map((p) => `<div class="xq-m ${p.status}"><b>${esc(etiqueta(p))}</b><span>${N(p.stake)} → ${N(Math.round(p.stake * p.odds))}</span><em>${ESTADO[p.status]}${p.status === 'won' ? ` +${N(p.payout)}` : ''}</em>${p.ev ? `<small data-notr>${esc(p.ev)}</small>` : ''}</div>`).join('')}</div>` : '';
+    const lista = mias.length ? `<div class="xq-mias"><span class="lab">Tus predicciones aquí</span>${mias.map((p) => `<div class="xq-m ${p.status}"><b>${esc(etiqueta(p))}</b><span>${N(p.stake)} → ${N(pagaria(p.stake, p.odds))}</span><em>${ESTADO[p.status]}${p.status === 'won' ? ` +${N(p.payout)}` : ''}</em>${p.ev ? `<small data-notr>${esc(p.ev)}</small>` : ''}</div>`).join('')}</div>` : '';
     const lm0 = (P.d.live || []).find((x) => x.id === q.match) || {}, falta = faltaPred(q.match), bloq = lm0.abierta ? 'abierta' : falta > 0 ? 'espera' : '';
     let cuerpo;
     if (q.off) cuerpo = `<p class="xq-off">${esc(q.off)}</p>`;
@@ -406,7 +406,8 @@
   /* =====================================================================================================
      CANCELAR DURANTE EL PARTIDO = cash out (db/024_cashout.sql). PM, 30-10 noche: "que pueda cancelar apuestas antes de su
      partido y tambien durante, pero si lo hago durante tal vez pierdo X dinero, como en las casas de apuestas reales".
-     Antes de empezar manda el boton de app.js (cancel_bet, devuelve todo). Ya empezado, este: cobras lo que vale tu apuesta
+     Recien hecha manda el boton de app.js (cancel_bet, devuelve todo). Cuando la base dice que ya no es gratis (db/104: a los 5 minutos
+     o si la cuota cambia) se vende con este, nunca por mas de lo apostado. Ya empezado, tambien este: cobras lo que vale tu apuesta
      ahora mismo (lo calcula el servidor con el marcador, menos el margen de la casa; nunca mas de lo que pagaria si gana).
      Aqui solo se pregunta el valor (cada 20 s) y se pide, con confirmacion de dos toques.
      Con el partido en juego (db/098) pedirlo NO paga: se cobra con la siguiente lectura del marcador, o no se cobra. Mientras tanto
@@ -446,20 +447,26 @@
   async function cargaCO(forzar) {
     if (CO.vivo || Date.now() < CO.off || (!forzar && Date.now() - CO.t < 20e3)) return;
     CO.vivo = true;
+    const antes = firmaGratis();
     try { const l = await rpc('cash_out_quotes'); CO.q = new Map((l || []).map((x) => [x.bet, x])); CO.t = Date.now(); for (const x of l || []) if (x.pide) veCP(x.pide.id) }
     catch (e) { CO.off = Date.now() + (noEsta(e) ? 30 : 2) * 60e3; CO.t = Date.now() }
-    CO.vivo = false; rev();
+    CO.vivo = false;
+    if (firmaGratis() !== antes) { try { render() } catch {} }              // el boton de cancelar gratis (app.js) sale o se quita
+    rev();
   }
+  // las que la base dice que ya no se cancelan gratis (db/104)
+  const firmaGratis = () => [...CO.q.values()].filter((x) => x.gratis === false).map((x) => x.bet).sort().join();
+  window.GM_CO = { gratis: (id) => (CO.q.get(id) || {}).gratis, mira: () => cargaCO(true) };
   function botonCO(id, qt) {
     if (qt.pide) { const sig = `${id}|pide|${qt.pide.value}`; return { sig, html: `<button class="xc-btn off" disabled data-bet="${id}" data-sig="${sig}">Confirmando marcador · <b>${N(qt.pide.value)}</b>${coin()}</button>` } }
-    if (!qt.ok) return { sig: `${id}|no|${qt.why || ''}`, html: `<button class="xc-btn off" disabled data-bet="${id}" data-sig="${esc(`${id}|no|${qt.why || ''}`)}" title="${esc(qt.why || '')}">${/CS2/.test(qt.why || '') ? esc(qt.why) : 'Cancelar no disponible'}</button>` };   // CS2 (db/099): el motivo a la vista, en el movil no hay title
-    const sure = CO.sure && CO.sure.bet === id, v = qt.value, dif = v - qt.stake, sig = `${id}|${v}|${sure ? 1 : 0}`;
-    const txt = sure ? `¿Seguro? Cobras <b>${N(v)}</b>${coin()}<span>, ${dif < 0 ? 'pierdes' : 'ganas'} ${N(Math.abs(dif))}</span>`
-      : `Cancelar · cobras <b>${N(v)}</b>${coin()}`;
+    if (!qt.ok) return { sig: `${id}|no|${qt.why || ''}`, html: `<button class="xc-btn off" disabled data-bet="${id}" data-sig="${esc(`${id}|no|${qt.why || ''}`)}" title="${esc(qt.why || '')}">${/CS2|menos de 1/.test(qt.why || '') ? esc(qt.why) : 'Cancelar no disponible'}</button>` };   // CS2 (db/099): el motivo a la vista, en el movil no hay title
+    const sure = CO.sure && CO.sure.bet === id, v = qt.value, dif = v - qt.stake, sig = `${id}|${v}|${sure ? 1 : 0}|${qt.mode}`;
+    const txt = sure ? `¿Seguro? Cobras <b>${N(v)}</b>${coin()}<span>${dif ? `, ${dif < 0 ? 'pierdes' : 'ganas'} ${N(Math.abs(dif))}` : ', lo que pusiste'}</span>`
+      : `${qt.mode === 'pre' ? 'Vender' : 'Cancelar'} · cobras <b>${N(v)}</b>${coin()}`;
     return { sig, html: `<button class="xc-btn ${sure ? 'sure' : ''} ${dif < 0 ? 'neg' : 'pos'}" data-xc="ask" data-bet="${id}" data-sig="${sig}" title="${dif >= 0 ? 'Ganas' : 'Pierdes'} ${N(Math.abs(dif))} frente a lo apostado">${txt}</button>` };
   }
-  // solo con el partido ya empezado: antes, el boton de cancelar de app.js lo devuelve todo
-  const enJuego = (qt) => qt && qt.mode !== 'pre';
+  // solo cuando ya no se cancela gratis: antes, el boton de cancelar de app.js lo devuelve todo
+  const enJuego = (qt) => qt && (qt.gratis === undefined ? qt.mode !== 'pre' : !qt.gratis);
   function pon(fila, id, ya, despues) {
     const qt = CO.q.get(id);
     if (!enJuego(qt)) { if (ya) ya.remove(); return }
@@ -506,7 +513,7 @@
       const r = await rpc('cash_out', { p_bet: id, p_min: qt ? qt.value : null, p_espera: true });
       if (r.pendiente) { CO.q.set(id, { ...qt, pide: { id: r.id, value: r.value } }); sigueCP(r.id, r.value) }
       else {
-        avisa(`Cancelada: cobras <b>${N(r.value)}</b> · ${r.beneficio >= 0 ? 'ganas' : 'pierdes'} ${N(Math.abs(r.beneficio))}`);
+        avisa(`${r.mode === 'pre' ? 'Vendida' : 'Cancelada'}: cobras <b>${N(r.value)}</b>${r.beneficio ? ` · ${r.beneficio > 0 ? 'ganas' : 'pierdes'} ${N(Math.abs(r.beneficio))}` : ''}`);
         CO.q.delete(id); recarga();
       }
     } catch (e) { avisa(aviso(e)) }

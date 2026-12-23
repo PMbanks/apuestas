@@ -30,7 +30,7 @@
     else if (k === 'lost') { txt = 'Perdida'; cifra = N(b.stake); signo = '▼'; tercero = cuadro('Cobrado', '0', 'zero') }
     else if (k === 'void') { txt = 'Anulada'; cifra = N(b.stake); tercero = cuadro('Devuelto', N(b.stake) + coin()) }
     else if (k === 'cash') { txt = 'Retirada'; cifra = N(Math.abs(dif)); signo = dif > 0 ? '▲' : dif < 0 ? '▼' : ''; tercero = cuadro('Cobrado', N(pay) + coin(), 'hi') }
-    else { txt = k === 'live' ? 'En vivo' : 'En juego'; cifra = oculta ? '?' : N(b.stake * b.o); tercero = cuadro('Cobraría', oculta ? '?' : N(b.stake * b.o) + coin(), 'hi') }
+    else { txt = k === 'live' ? 'En vivo' : 'En juego'; cifra = oculta ? '?' : N(pagaria(b.stake, b.o)); tercero = cuadro('Cobraría', oculta ? '?' : N(pagaria(b.stake, b.o)) + coin(), 'hi') }
     const t = abierta ? Date.parse(m.at) : Date.parse(b.set || b.at);
     const etiqueta = mio ? '★ tu apuesta' : `★ <span data-notr>${esc(fr(b.k).n)}</span>`;
     const lado = (s, p) => `<div class="rsl-tm ${b.p === p ? 'pick' : ''}">${logo(m, s)}<span>${esc(s === 'a' ? m.a : m.b)}</span>${b.p === p ? `<em>${etiqueta}</em>` : ''}</div>`;
@@ -76,7 +76,7 @@
     else if (k === 'lost') { txt = 'Combinada perdida'; cifra = N(c.stake); signo = '▼'; tercero = cuadro('Cobrado', '0', 'zero') }
     else if (k === 'void') { txt = 'Combinada devuelta'; cifra = N(pay || c.stake); tercero = cuadro('Devuelto', N(pay || c.stake) + coin()) }
     else if (k === 'cash') { txt = 'Combinada cancelada'; cifra = N(Math.abs(dif)); signo = dif > 0 ? '▲' : dif < 0 ? '▼' : ''; tercero = cuadro('Cobrado', N(pay) + coin(), 'hi') }
-    else { txt = 'En juego'; cifra = N(c.stake * c.odds); tercero = cuadro('Cobraría', N(c.stake * c.odds) + coin(), 'hi') }
+    else { txt = 'En juego'; cifra = N(pagaria(c.stake, c.odds)); tercero = cuadro('Cobraría', N(pagaria(c.stake, c.odds)) + coin(), 'hi') }
     const t = Date.parse(c.settled_at || c.created_at);
     const wms = legs.map(urlPata).filter(Boolean).slice(0, 2);
     const pata = (l) => { const m = l.matches || {}, e = estadoPata(l), s = String(m.score || '').split(/\s+/)[0];

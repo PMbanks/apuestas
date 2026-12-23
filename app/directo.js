@@ -35,7 +35,7 @@
       <div class="lv-os">${picks.map((p) => `<button type="button" class="lv-o ${V.pick === p ? 'on' : ''}" data-lv="pick" data-p="${p}"><small>${esc(nom(p))}</small><b>${O(q.odds[p])}</b></button>`).join('')}</div>
       ${V.pick ? `<div class="lv-st"><label class="lv-in"><input type="text" inputmode="numeric" maxlength="6" data-lv-st value="${V.st || ''}" aria-label="Importe">${coin()}</label>
         <span class="lv-ch">${[50, 100, 250, 500].map((v) => `<button type="button" class="chip ${V.st === v ? 'on' : ''}" data-lv="st" data-v="${v}">${v}</button>`).join('')}</span>
-        <span class="lv-co">Cobrarías <b>${N(V.st * o)}</b>${coin()}</span></div>
+        <span class="lv-co">Cobrarías <b>${N(pagaria(V.st, o))}</b>${coin()}</span></div>
       <button type="button" class="go lv-go ${sure ? 'sure' : ''}" data-lv="go" ${V.busy || V.st < 1 || V.st > queda ? 'disabled' : ''}>${V.busy ? 'Apostando…' : sure ? '¿Seguro? Toca otra vez' : `Apostar ${N(V.st)} a ${esc(nom(V.pick))} en directo`}</button>` : ''}
       ${V.msg ? `<p class="lv-msg">${V.msg}</p>` : ''}
       <p class="lv-nota">Hasta ${N(queda)} más en directo en este partido. Tu apuesta queda en revisión hasta la siguiente lectura del marcador: si hubo gol o mapa justo al apostar, se anula y te devuelve todo.</p>`;
@@ -80,7 +80,7 @@
     const v = Math.min(999999, parseInt(String(e.target.value).replace(/\D/g, ''), 10) || 0); e.target.value = v || '';
     V.st = v; V.sure = 0;
     const el = e.target.closest('.lv-ap'), x = el && Q.get(el.dataset.lvap), co = el && el.querySelector('.lv-co b');
-    if (co && x && x.q && x.q.ok && V.pick) co.textContent = N(v * x.q.odds[V.pick]);
+    if (co && x && x.q && x.q.ok && V.pick) co.textContent = N(pagaria(v, x.q.odds[V.pick]));
   });
   document.addEventListener('focusout', (e) => { if (e.target.matches && e.target.matches('[data-lv-st]')) { firma = ''; setTimeout(pinta, 0) } });
 

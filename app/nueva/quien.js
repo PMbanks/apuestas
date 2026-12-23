@@ -102,10 +102,10 @@
   };
   const lineaApuesta = (m, b, solo) => {
     if (!b.p) return `<div class="qn-pl oc"><span class="qn-pe">${lockSvg}</span><span class="qn-pt"><b>Apuesta oculta</b><small>${N(b.stake)}${coin()} <span>· se ve a las ${g(() => HM(m.at), '')}</span></small></span></div>`;
-    return `<div class="qn-pl"><span class="qn-pe">${escudoDe(m, b.p)}</span><span class="qn-pt"><b ${b.p === 'X' ? '' : 'data-notr'}>${esc(pn(m, b.p))}</b><small>${esMk(b.p) && !solo ? '<span>Mercado</span> <i>·</i> ' : ''}${N(b.stake)}${coin()} <i>→</i> ${N(b.stake * b.o)}${coin()}</small></span><span class="qn-po">${O(b.o)}</span></div>`;
+    return `<div class="qn-pl"><span class="qn-pe">${escudoDe(m, b.p)}</span><span class="qn-pt"><b ${b.p === 'X' ? '' : 'data-notr'}>${esc(pn(m, b.p))}</b><small>${esMk(b.p) && !solo ? '<span>Mercado</span> <i>·</i> ' : ''}${N(b.stake)}${coin()} <i>→</i> ${N(pagaria(b.stake, b.o))}${coin()}</small></span><span class="qn-po">${O(b.o)}</span></div>`;
   };
   // una pata de una combinada: el escudo de lo que eligio, el pick con la cuota de la pata y, debajo, de cuantas es y lo que paga entera
-  const lineaCombo = (m, x) => x.ls.map((l) => `<div class="qn-pl"><span class="qn-pe">${escudoDe(m, l.pick)}</span><span class="qn-pt"><b ${l.pick === 'X' ? '' : 'data-notr'}>${esc(g(() => pn(m, l.pick), l.pick))}</b><small><span>Combinada de ${x.n}</span> <i>·</i> ${N(x.c.stake)}${coin()} <i>→</i> ${N(x.c.stake * x.c.odds)}${coin()}</small></span><span class="qn-po">${O(l.odds)}</span></div>`).join('');
+  const lineaCombo = (m, x) => x.ls.map((l) => `<div class="qn-pl"><span class="qn-pe">${escudoDe(m, l.pick)}</span><span class="qn-pt"><b ${l.pick === 'X' ? '' : 'data-notr'}>${esc(g(() => pn(m, l.pick), l.pick))}</b><small><span>Combinada de ${x.n}</span> <i>·</i> ${N(x.c.stake)}${coin()} <i>→</i> ${N(pagaria(x.c.stake, x.c.odds))}${coin()}</small></span><span class="qn-po">${O(l.odds)}</span></div>`).join('');
   const lineaReto = (m, c, k) => {
     const pl = g(() => GM_RETOS.pl(c), []), yo = pl.find((x) => x.k === k);
     const otros = pl.filter((x) => x.k !== k).map((x) => x.k), nv = nvmDe(c), bote = g(() => GM_RETOS.bote(c), c.stake * 2);
@@ -230,10 +230,11 @@
       : c.st === 'pending' ? `<span class="rc-st">${c.to ? 'Esperando respuesta' : 'Abierto a todos'}</span>`
       : `<span class="rc-st"><span>Empieza en</span> <b>${g(() => CD(t), '')}</b></span>`;
     const nv = nvmDe(c), bote = g(() => R.bote(c), c.stake * 2), varios = g(() => R.nEntradas(c) > 2, false), dentroYo = g(() => R.dentro(c), false);
-    // db/066: en un reto contra la banca, lo que te llevas si aciertas es tu cuota de la banca + lo de los rivales (siempre se ensena)
+    // db/066: en un reto de antes (contra la banca), lo que te llevas si aciertas es tu cuota de la banca + lo de los rivales (siempre se ensena)
     const miParte = dentroYo && (varios || c.v2) ? g(() => R.pagoDe(c, yo), 0) : 0;
     const quienes = g(() => R.pl(c).length, 1), cierre = g(() => R.retirarBtn(c, 'en-rc'), '') || (quienes > 1 || c.st === 'accepted' ? `<span class="rc-no">${LOCK}<span>Sin cancelar · se paga al final</span></span>` : '');
-    const boteTxt = c.v2 && quienes < 2 && !g(() => R.esperaAmigo(c), false) ? 'tu apuesta · si alguien entra en contra, te llevas también lo suyo' : c.v2 ? 'en juego entre vosotros · el que acierta cobra además su cuota de la banca' : varios ? 'en juego · se reparte entre los que acierten' : 'en juego · se lo lleva quien acierte';
+    const solo = quienes < 2 && !g(() => R.esperaAmigo(c), false);
+    const boteTxt = !c.v2 && solo ? 'tu apuesta · si nadie entra en contra, se devuelve' : c.v2 && quienes < 2 && !g(() => R.esperaAmigo(c), false) ? 'tu apuesta · si alguien entra en contra, te llevas también lo suyo' : c.v2 ? 'en juego entre vosotros · el que acierta cobra además su cuota de la banca' : varios ? 'en juego · se reparte entre los que acierten' : 'en juego · se lo lleva quien acierte';
     // quien mas hay: un tercer lado (por ejemplo el empate en un reto de dos equipos)
     const extra = mas.length ? `<p class="rc-ex">${mas.map((l) => `<span class="rc-ex1">${l.ks.slice(0, 2).map((k) => cara(k, 'sm')).join('')}<b data-notr>${nomsG(l.ks)}</b><i>con</i><span ${l.p === 'X' ? '' : 'data-notr'}>${esc(l.p === 'X' ? 'el empate' : pn(m, l.p))}</span></span>`).join('')}</p>` : '';
     // unirte: un boton por lado si el reto esta abierto y no estas dentro; si es un reto para ti, el de aceptar de siempre
@@ -248,11 +249,11 @@
     </article>`;
   }
   function apuesta(m, x) {
-    const gana = x.p ? `${N(x.stake)} <i>→</i> <b>${N(x.stake * x.o)}</b>` : `${N(x.stake)}`;
+    const gana = x.p ? `${N(x.stake)} <i>→</i> <b>${N(pagaria(x.stake, x.o))}</b>` : `${N(x.stake)}`;
     return `<div class="qn-b" style="--c:var(--f-${x.f})">${cara(x.f, 'xl')}<span class="qn-q"><b data-notr>${nom(x.f)}</b>${x.p ? `<em data-notr>${esc(pn(m, x.p))} <i>·</i> ${O(x.o)}</em>` : '<em>Apuesta oculta</em>'}</span><span class="qn-d">${gana}${coin()}</span></div>`;
   }
   function combo(m, x) {
-    return x.ls.map((l) => `<div class="qn-b" style="--c:var(--f-${x.k})">${cara(x.k, 'xl')}<span class="qn-q"><b data-notr>${nom(x.k)}</b><em data-notr>${esc(g(() => pn(m, l.pick), l.pick))} <i>·</i> ${O(l.odds)}</em><small class="qn-cb">Combinada de ${x.n}</small></span><span class="qn-d">${N(x.c.stake)} <i>→</i> <b>${N(x.c.stake * x.c.odds)}</b>${coin()}</span></div>`).join('');
+    return x.ls.map((l) => `<div class="qn-b" style="--c:var(--f-${x.k})">${cara(x.k, 'xl')}<span class="qn-q"><b data-notr>${nom(x.k)}</b><em data-notr>${esc(g(() => pn(m, l.pick), l.pick))} <i>·</i> ${O(l.odds)}</em><small class="qn-cb">Combinada de ${x.n}</small></span><span class="qn-d">${N(x.c.stake)} <i>→</i> <b>${N(pagaria(x.c.stake, x.c.odds))}</b>${coin()}</span></div>`).join('');
   }
   // para "Amigos en este partido" (app.js): las lineas de las combinadas de k en este partido
   function comboSt(m, k) {

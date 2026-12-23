@@ -290,7 +290,7 @@
     } else if (kind === 'race' && d.grid) h += parrilla(d);
     // el resto de la ficha: lo que ya hay en cualquier partido
     const mineHere = g(() => myBetsOn(m.id), []);
-    if (mineHere.length) h += `<div class="d-mine"><span class="lab">Tus apuestas aquí</span>${mineHere.map((b) => `<div class="dm" data-bet="${b.id}"><strong data-notr>${esc(pn(m, b.p))} <em>${O(b.o)}</em></strong><span>${N(b.stake)} → <b>${N(b.stake * b.o)}${coin()}</b></span><button class="x-share" data-share="${b.id}">Al chat</button>${cancelBtn(b)}</div>`).join('')}</div>`;
+    if (mineHere.length) h += `<div class="d-mine"><span class="lab">Tus apuestas aquí</span>${mineHere.map((b) => `<div class="dm" data-bet="${b.id}"><strong data-notr>${esc(pn(m, b.p))} <em>${O(b.o)}</em></strong><span>${N(b.stake)} → <b>${N(pagaria(b.stake, b.o))}${coin()}</b></span><button class="x-share" data-share="${b.id}">Al chat</button>${cancelBtn(b)}</div>`).join('')}</div>`;
     if (!esC && d.circ) { h += circuito(m, d); cargaCirc(d.circ.id) }
     if (esC) h += `<p class="hint f1-src">Las cuotas del campeonato se recalculan después de cada carrera con los puntos de hoy y las carreras que quedan · se cierran cuando empieza la última carrera</p>`;
     const ws = g(() => whoOn(m.id), []);

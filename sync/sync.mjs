@@ -142,6 +142,7 @@ const soccerModel = (ppgH, ppgA) => {
   return fromProbs([(1 - draw) * ph, draw, (1 - draw) * (1 - ph)]);
 };
 const parseRecord = (s) => { const [w, d, l] = String(s || '').split('-').map(Number); return isFinite(w) ? { w, d: d || 0, l: l || 0 } : null; };
+const sinRecord = (r) => !(r && r.w + r.d + r.l);                                      // un récord que falta se lee como 0-0-0
 const formEs = (f) => String(f || '').toUpperCase().replace(/[^WDL]/g, '').slice(-5).replace(/W/g, 'G').replace(/D/g, 'E').replace(/L/g, 'P');
 
 // donde verlo: canales y plataformas de ESPN con su idioma (en, es)
@@ -194,6 +195,7 @@ function filaFutbol(lg, name, lgId, e) {
       const rh = parseRecord(h.records?.[0]?.summary), ra = parseRecord(a.records?.[0]?.summary);
       const ppg = (r) => (r && r.w + r.d + r.l ? (3 * r.w + r.d) / (r.w + r.d + r.l) : 1.35);
       o = soccerModel(ppg(rh), ppg(ra)); row.odds_src = 'modelo';
+      if (sinRecord(rh) || sinRecord(ra)) row.odds_flojas = true;                    // db/104: calculada sin datos: la base no pisa con ella la que ya tenga
     }
     [row.odds_1, row.odds_x, row.odds_2] = o.map(sube);
     row.odds_mk = mercadosFutbol(o, totalDk(c), row.odds_src === 'draftkings');                                  // db/036: goles y ambos marcan
@@ -286,6 +288,7 @@ async function filasUfc(eventos) {
         const pct = (r) => (r ? (r.w + 1) / (r.w + r.l + r.d + 2) : 0.5);
         [row.odds_1, row.odds_x, row.odds_2] = twoWay(pct(rx), pct(ry)).map(sube);
         row.odds_src = 'modelo';
+        if (sinRecord(rx) || sinRecord(ry)) row.odds_flojas = true;                  // db/104
       }
       out.push(row);
       if (done && !conGanador) dudosos.push([row, c.id]);
@@ -458,6 +461,7 @@ async function fichasEsports(rows) {
       const pct = (f) => (f?.g ? (f.w + 1) / (f.g + 2) : 0.5);
       [r.odds_1, r.odds_x, r.odds_2] = twoWay(pct(fa), pct(fb)).map(sube);
       r.odds_src = 'modelo';
+      if (!fa?.g || !fb?.g) r.odds_flojas = true;                                   // db/104: sin la ficha de uno (o de los dos) sale un 50/50 de relleno
       r.odds_mk = r.details.mt === 'best_of' ? mercadosSerie(log5(pct(fa), pct(fb)), r.bo) : {};   // db/036: mapas
     }
   }

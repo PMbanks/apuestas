@@ -241,7 +241,8 @@ export async function nba(ctx, historicos) {
       let o = ml ? [american(ml.home?.close?.odds ?? ml.home?.open?.odds), american(ml.away?.close?.odds ?? ml.away?.open?.odds)] : null;
       if (o && o.every(Boolean)) row.odds_src = 'draftkings';
       else {                                                                   // modelo: record de los dos y ventaja de jugar en casa
-        const pct = (r) => (r ? (r.w + 5) / (r.w + r.l + 10) : 0.5), x = pct(rec(recDe(h, 'total'))), y = pct(rec(recDe(a, 'total')));
+        const rh = rec(recDe(h, 'total')), ra = rec(recDe(a, 'total')), pct = (r) => (r ? (r.w + 5) / (r.w + r.l + 10) : 0.5), x = pct(rh), y = pct(ra);
+        if (!rh || !ra) row.odds_flojas = true;                                // db/104: calculada sin datos: la base no pisa con ella la que ya tenga
         const p = 1 / (1 + Math.exp(-(0.6 * (Math.log(x / (1 - x)) - Math.log(y / (1 - y))) + 0.2)));      // a medias: el record de pocas semanas engaña
         const [p1, , p2] = fromProbs([p, null, 1 - p]); o = [p1, p2]; row.odds_src = 'modelo';
       }

@@ -212,6 +212,36 @@ test('NBA: retrasos, aplazamientos, marcador a medias y hoja', async () => {
   assert.equal(await con({ athlete, stats: ['12', '0', '0', '0', '0-1'] }), true);     // jugó y se quedó a cero
 });
 
+// db/104: una cuota calculada sin datos va marcada, para que la base no pise con ella la que ya tenía
+test('cuotas sin datos: van marcadas en los cuatro deportes', async () => {
+  const luego = new Date(Date.parse(now) + 36e5).toISOString(), pre = estado('STATUS_SCHEDULED', 'pre'), rec = (w) => (w ? [{ type: 'total', name: 'total', summary: w }] : []);
+  const comp = (a, b, mas = {}) => { const c = espn(pre, luego, []); return { ...c, ...mas, competitors: c.competitors.map((x, i) => ({ ...x, records: rec([a, b][i]) })) } };
+  const f = (a, b, mas) => { const r = filaFutbol('esp.1', 'LaLiga', null, { id: '1', competitions: [comp(a, b, mas)] }); return [r.odds_src, r.odds_flojas] };
+  assert.deepEqual(f('5-1-1', '4-2-1'), ['modelo', undefined]);
+  assert.deepEqual(f('5-1-1', null), ['modelo', true]);
+  const l = (o) => ({ close: { odds: o } });
+  assert.deepEqual(f(null, null, { odds: [{ moneyline: { home: l('+100'), draw: l('+250'), away: l('+200') } }] }), ['draftkings', undefined]);
+  const u = async (a, b) => { const [r] = await filasUfc([{ id: '100', competitions: [{ id: '9', date: luego, status: { type: pre }, competitors: [a, b].map((x, i) => ({ order: i, athlete: { id: String(i), displayName: String(i) }, records: rec(x) })) }] }]); return [r.odds_src, r.odds_flojas] };
+  assert.deepEqual(await u('10-1-0', '9-2-0'), ['modelo', undefined]);
+  assert.deepEqual(await u('10-1-0', null), ['modelo', true]);
+  const n = async (a, b) => { const ctx = { now: Date.parse(now), sube: (x) => x, american: () => null, fromProbs: (x) => x, tvEspn: () => [], getJson: async () => null };
+    const [r] = await nba(ctx, [{ id: '1', competitions: [comp(a, b)] }]); return [r.odds_src, r.odds_flojas] };
+  assert.deepEqual(await n('10-5', '9-6'), ['modelo', undefined]);
+  assert.deepEqual(await n('10-5', null), ['modelo', true]);
+  // esports: la ficha sale de lo guardado en la base; sin la de uno, 50/50 de relleno
+  const e = async (cache) => {
+    const ctx = { ...enPasada, sinGananciaSegura: (r) => r, process: { env: { PANDASCORE_KEY: 'x', SUPABASE_URL: 'https://base.invalid', SUPABASE_ANON_KEY: 'x', SYNC_SECRET: 'x' } },
+      fetch: async (url) => (String(url).includes('sync_teams_get') ? Response.json(cache) : new Response(null, { status: 503 })) };
+    const r = { status: 'scheduled', bo: 3, starts_at: luego, details: { game: 'csgo', mt: 'best_of', ids: { a: 1, b: 2 }, tape: [] } };
+    const { fichasEsports, listo } = vm.runInNewContext(`${source}\n({ fichasEsports, listo: !!(PS && SB && SECRET) })`, ctx);
+    assert.ok(listo, 'la prueba no llega a leer las fichas');
+    await fichasEsports([r]); return [r.odds_src, r.odds_flojas];
+  };
+  const ficha = { t: Date.now(), w: 5, g: 10, f: 'GGPPG' };
+  assert.deepEqual(await e({ 'csgo:1': ficha, 'csgo:2': ficha }), ['modelo', undefined]);
+  assert.deepEqual(await e({ 'csgo:1': ficha }), ['modelo', true]);
+});
+
 test('PandaScore: la pasada y el cierre rápido deciden lo mismo', async () => {
   const marcador = (a, b) => ({ results: [{ team_id: 10, score: a }, { team_id: 11, score: b }] });
   for (const [m, status, winner] of [

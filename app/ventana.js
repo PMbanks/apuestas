@@ -69,7 +69,7 @@
     else if (k === 'lost') { lab3 = 'Perdido'; val3 = N(g(() => perd(b), b.stake)); delta = `▼ ${N(g(() => perd(b), b.stake))}` }
     else if (k === 'void') { lab3 = 'Devuelto'; val3 = N(b.stake) }
     else if (k === 'cash') { lab3 = 'Cobrado'; val3 = N(pay); delta = dif ? `${dif > 0 ? '▲' : '▼'} ${N(Math.abs(dif))}` : '' }
-    else { lab3 = 'Cobraría'; val3 = oculta ? '?' : N(b.stake * b.o) }
+    else { lab3 = 'Cobraría'; val3 = oculta ? '?' : N(pagaria(b.stake, b.o)) }
     const est = `<span class="vnt-st">${delta ? `<b>${delta}</b>` : ''}<span>${ETQ[k]}</span></span>`;
     if (!grande) return `<div class="vnt-f ${k}">${quien}<p class="vnt-fp">${pick}${oculta ? '' : `<em>${O(b.o)}</em>`}</p><span class="vnt-fn">${N(b.stake)}${k === 'open' || k === 'live' ? ` <i>→</i> ${val3}` : ` <i>→</i> ${k === 'lost' ? '0' : val3}`}${coin()}</span>${est}</div>`;
     return `<article class="vnt-b ${k}${mio ? ' mio' : ''}">

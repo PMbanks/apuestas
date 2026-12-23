@@ -2,6 +2,28 @@
  "_como": "Novedades de la app (boton Novedades de arriba y pantalla Novedades). Para anadir una, copia una entrada arriba del todo con un id nuevo. fecha AAAA-MM-DD y hora HH:MM (hora de Madrid). img: ruta dentro de app/img (por ejemplo novedades/cajas.webp o lujo/rolex-daytona.webp) o una URL entera; puede ser una lista de hasta 3 para un montaje (el panel usa la primera). ir (opcional): partidos, apuestas, colegas, liga, cajas, chat, monedero, juegos, directo, recompensas. Opcional: titulo_en y texto_en para el ingles. Titulo de pocas palabras y texto de una linea.",
  "entradas": [
   {
+   "id": "retos-amigos-2212",
+   "fecha": "2026-12-23",
+   "hora": "08:35",
+   "titulo": "Retos: cobras lo que pone tu rival",
+   "texto": "Si aciertas te llevas lo tuyo y lo de tu rival; la banca ya no pone nada. Sin rival, o si nadie acierta, se devuelve todo. Los retos que ya estaban abiertos se pagan como se aceptaron.",
+   "titulo_en": "Challenges: you win what your rival puts in",
+   "texto_en": "If you are right you get your stake and your rival's; the bank no longer adds anything. With no rival, or if nobody is right, everything is refunded. Challenges that were already open pay as they were accepted.",
+   "img": "novedades/retos-duelo.webp",
+   "ir": "colegas"
+  },
+  {
+   "id": "cancelar-vender-2212",
+   "fecha": "2026-12-23",
+   "hora": "08:35",
+   "titulo": "Cancelar gratis 5 minutos",
+   "texto": "Una apuesta nueva se cancela gratis en los 5 minutos de después, si la cuota no ha cambiado. Luego puedes venderla antes del partido por lo que vale, nunca por más de lo apostado. Las combinadas también se venden. Las de cuota mejorada no se venden.",
+   "titulo_en": "Free cancel for 5 minutes",
+   "texto_en": "A new bet can be cancelled for free within 5 minutes, if the odds have not changed. After that you can sell it before the match for what it is worth, never for more than your stake. Parlays can be sold too. Boosted bets cannot be sold.",
+   "img": "novedades/cancelar-apuesta.webp",
+   "ir": "apuestas"
+  },
+  {
    "id": "containers-0212",
    "fecha": "2026-12-02",
    "hora": "22:09",

@@ -498,7 +498,7 @@
     // retos mas faciles (01-11): boton Retar, panel de enviar y Aceptar en un toque
     'Retar': 'Challenge', 'A quién': 'Who', 'Cuánto': 'How much', 'Elige tu lado': 'Pick your side', 'Retar por': 'Challenge for', 'el que acierte se lleva': 'whoever is right takes',
     'Tu rival se queda con': 'Your opponent takes', '· si empatan, se devuelve': '· if they draw, it is refunded', 'tú irías con': 'you would back',
-    'Aceptar · pones': 'Accept · you put in', ', ganas': ', you win', 'Te faltan': 'You are short by',    // retos: reto abierto, tarjeta de reto pendiente y doble confirmacion (retos.js) y ocultar ligas y juegos (ocultas.js), 01-11
+    'Aceptar · pones': 'Accept · you put in', ', ganas': ', you win', ', cobras': ', you get', 'Te faltan': 'You are short by',    // retos: reto abierto, tarjeta de reto pendiente y doble confirmacion (retos.js) y ocultar ligas y juegos (ocultas.js), 01-11
     'Retar a un amigo o a cualquiera': 'Challenge a friend or anyone', 'Elige a quién retas y el resultado.': 'Pick who to challenge and a result.',
     'Un reto no se puede cancelar después.': 'A challenge cannot be cancelled afterwards.', 'Un reto no se puede cancelar': 'A challenge cannot be cancelled',
     'Entro con': 'I join with', 'reta a cualquiera': 'challenges anyone', 'Reta a cualquiera': 'Challenges anyone', 'Reta a cualquiera con': 'Challenges anyone with', 'Retas a cualquiera': 'You challenge anyone',
@@ -557,9 +557,15 @@
     'Quién está dentro': 'Who is in', 'Reto': 'Challenge', 'Reto 1 contra 1': '1 vs 1 challenge', 'cada uno': 'each', 'en juego': 'at stake', 'Apuesta oculta': 'Hidden bet', 'Esperando a que entre alguien': 'Waiting for someone to join',
     // retos contra la banca e importe a mano (02-11, db/066)
     'Cancelar reto': 'Cancel challenge', '¿Seguro? Te devuelvo': 'Sure? You get back', 'Escribe cuánto': 'Type an amount', 'El reto máximo es 100.000': 'The maximum challenge is 100,000',
-    '· si empatan y nadie va con el empate, perdéis los dos': '· if they draw and nobody backs the draw, you both lose', 'elige tu lado para ver lo que cobras': 'pick your side to see what you get',
-    'Si aciertas cobras': 'If you are right you get', 'de la banca (cuota': 'from the bank (odds', 'de cada uno que entre en contra': 'from each one who joins against you',
-    'de tu rival si acepta': 'from your opponent if they accept', 'Si nadie entra en contra, la banca juega contra ti: tu apuesta cuenta igual, a esa cuota': 'If nobody joins against you, the house takes the other side: your bet still counts, at those odds',
+    '· si empatan y nadie va con el empate, se os devuelve': '· if they draw and nobody backs the draw, you both get your money back', 'elige tu lado para ver lo que cobras': 'pick your side to see what you get',
+    'Si aciertas cobras': 'If you are right you get',
+    // db/104: el ganador se lleva lo suyo y lo del rival, sin la banca
+    'lo tuyo y lo que pone tu rival': 'your stake plus your opponent’s', 'Si entra más gente, los que aciertan se reparten todo lo puesto': 'If more people join, those who are right split everything that was put in',
+    'Si nadie entra en contra, se te devuelve': 'If nobody joins against you, you get it back', 'Si no acepta, se te devuelve': 'If they do not accept, you get it back',
+    'tu apuesta · si nadie entra en contra, se devuelve': 'your stake · if nobody joins against you, it is refunded',
+    // db/104: cancelar gratis 5 minutos, despues vender
+    'Ya no se puede cancelar gratis: solo en los 5 minutos después de apostar y si la cuota no ha cambiado': 'You can no longer cancel for free: only within 5 minutes of betting and if the odds have not changed',
+    'Ahora vale menos de 1 moneda': 'It is worth less than 1 coin now', ', lo que pusiste': ', what you put in',
     'Puedes cancelarlo mientras no entre nadie y no empiece el partido': 'You can cancel it while nobody has joined and the match has not started',
     'en juego entre vosotros · el que acierta cobra además su cuota de la banca': 'at stake between you · the winner also gets their odds from the bank',
     'tu apuesta · si alguien entra en contra, te llevas también lo suyo': 'your bet · if someone joins against you, you also take theirs', 'si acierta': 'if right', 'Te llevas si aciertas': 'You get if right', 'La mitad de tu saldo': 'Half your balance', 'Todo tu saldo (máximo 100.000)': 'All your balance (max 100,000)',
@@ -897,9 +903,12 @@
     // prediccion de ronda en la celebracion y en Resultados: 'Ronda 18 de Split · Nova Esports' (30-10 noche)
     [/^Ronda (\d+) de (.+?) · (.+)$/, 'Round $1 on $2 · $3'],
     // cancelar apuesta, antes y durante el partido (30-10 noche)
-    [/^Cancelar apuesta$/, 'Cancel bet'], [/^¿Seguro\? Te devuelvo ([\d.]+)$/, 'Sure? You get $1 back'], [/^Cancelar · cobras$/, 'Cancel · you get'],
-    [/^¿Seguro\? Cobras$/, 'Sure? You get'], [/^, (pierdes|ganas) ([\d.]+)$/, (m, v, n) => `, you ${v === 'pierdes' ? 'lose' : 'win'} ${n}`],
-    [/^Cancelar no disponible$/, 'Cancel not available'], [/^Cancelada: cobras$/, 'Cancelled: you get'], [/^· (pierdes|ganas) ([\d.]+)$/, (m, v, n) => `· you ${v === 'pierdes' ? 'lose' : 'win'} ${n}`],
+    [/^Cancelar apuesta$/, 'Cancel bet'], [/^¿Seguro\? Te devuelvo ([\d.,]+)$/, 'Sure? You get $1 back'], [/^Cancelar · cobras$/, 'Cancel · you get'], [/^Vender · cobras$/, 'Sell · you get'], [/^Vendida: cobras$/, 'Sold: you get'], [/^Reto abierto: (.+)$/, 'Open challenge: $1'],
+    // avisos del sistema de los retos
+    [/^(.+) · pones ([\d.,]+), cobras ([\d.,]+)$/, '$1 · you put in $2, you get $3'], [/^(.+) te reta$/, '$1 challenges you'], [/^(.+) (?:reta a|challenges) cualquiera$/, '$1 challenges anyone'], [/^(.+) acepta tu reto$/, '$1 accepts your challenge'], [/^(.+) entra en tu reto$/, '$1 joins your challenge'], [/^(.+) · ([\d.,]+) en juego · (\d+v.+)$/, '$1 · $2 at stake · $3'], [/^Combinada vendida: cobras$/, 'Parlay sold: you get'],
+    [/^Combinada de (\d+) vendida antes de empezar$/, 'Parlay of $1 sold before the start'], [/^(.+) vende una combinada de (\d+) antes de empezar y cobra ([\d.,]+) de ([\d.,]+)$/, '$1 sells a parlay of $2 before the start and gets $3 of $4'],
+    [/^¿Seguro\? Cobras$/, 'Sure? You get'], [/^, (pierdes|ganas) ([\d.,]+)$/, (m, v, n) => `, you ${v === 'pierdes' ? 'lose' : 'win'} ${n}`],
+    [/^Cancelar no disponible$/, 'Cancel not available'], [/^Cancelada: cobras$/, 'Cancelled: you get'], [/^· (pierdes|ganas) ([\d.,]+)$/, (m, v, n) => `· you ${v === 'pierdes' ? 'lose' : 'win'} ${n}`],
     [/^Cancelada: te devuelvo$/, 'Cancelled: you get back'],
     // cash out en directo confirmado con la siguiente lectura (db/098)
     [/^Confirmando marcador ·$/, 'Checking the score ·'], [/^Confirmando el marcador: cobras$/, 'Checking the score: you get'],

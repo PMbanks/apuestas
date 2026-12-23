@@ -3,15 +3,16 @@
 //    (fila de Partidos, ficha, ventana del partido) abre UN panel con todo a la vista, sin pasos: a quien (Cualquiera ya elegido, o un
 //    amigo), tu lado (los equipos, y empate si hay; el rival se queda con el contrario), cuanto (50 100 250 500, con lo ultimo que usaste)
 //    y el boton "Retar por 250". Dos toques: lado + boton.
-//  CONTRA LA BANCA (PM, 02-11; db/066): un reto nuevo (c.v2) es una apuesta normal de cada uno a la banca con la cuota de su lado al
+//  LO QUE SE COBRA (PM, 22-12; db/104): el ganador se lleva lo suyo y lo que puso el rival, nada de la banca (parte()). Sin rival antes de
+//    empezar, o si nadie acierta, se devuelve todo. El importe se escribe a mano (de 1 a 100.000, con los atajos del boleto).
+//  LOS DE ANTES (PM, 02-11; db/066, c.v2): los que ya estaban abiertos terminan como se aceptaron. Cada uno era una apuesta normal de cada uno a la banca con la cuota de su lado al
 //    entrar (congelada) MAS lo que ponen los rivales: si aciertas cobras stake x tu cuota + tu parte de lo que pusieron los que fallan
 //    (en proporcion a lo puesto). Si nadie entra en contra antes de empezar, se queda como una apuesta normal tuya (no se devuelve).
-//    El importe se escribe a mano (de 1 a 100.000, con los atajos del boleto). pagoV2 es la UNICA cuenta de un reto v2 (la misma que
-//    settle_challenges): la usan pagoDe, pagoSiEntra y cuotaEf, y de ahi todas las pantallas. Los retos viejos (sin v2) siguen con parte().
+//    pagoV2 es la UNICA cuenta de un reto v2 (la misma que settle_challenges): la usan pagoDe, pagoSiEntra y cuotaEf.
 //  RETIRAR (PM, 02-11: "que tu puedas cancelar una bet desde my bets"): mientras no haya entrado NADIE mas y no haya empezado, quien reta
 //    lo retira (challenge_cancel, doble toque como Cancelar apuesta) y se le devuelve todo. Con alguien dentro: sin cancelar.
 //  ACEPTAR: la tarjeta del reto que te llega (arriba en cualquier pantalla, y en las listas de retos) lleva un boton "Aceptar · pones 250,
-//    ganas 500" que acepta en un toque (tu lado es el contrario al del que reta). Sin saldo, sale apagado y dice cuanto te falta.
+//    cobras 500" que acepta en un toque (tu lado es el contrario al del que reta). Sin saldo, sale apagado y dice cuanto te falta.
 //  Aviso: punto en Inicio y Apuestas, aviso del navegador (avisa() de app.js) y aviso dentro de la app cuando alguien entra en tu reto abierto.
 //  MAS GENTE (PM, 01-11: "en los challenges se podra meter gente ... 2v1, 2v2, 3v1"; db/053): un reto abierto o aceptado admite a cualquiera
 //    que no este dentro mientras el partido no haya empezado, en cualquier lado (los dos equipos o el empate), poniendo lo mismo. El bote
@@ -116,21 +117,21 @@
   /* ---------- boton "Retar" (en las filas, la ficha y la ventana) ---------- */
   const btn = (m, cls) => (g(() => isOpen(m) && !(m.s === 'r' && m.fk !== 'duel'), false) ? `<button type="button" class="rt-btn ${cls || ''}" data-retar="${esc(m.id)}" aria-label="Retar">${SWORDS}<span>Retar</span></button>` : '');
 
-  /* ---------- boton "Aceptar · pones 250, ganas 500" (banner, listas y tarjetas) ---------- */
+  /* ---------- boton "Aceptar · pones 250, cobras 500" (banner, listas y tarjetas) ---------- */
   function aceptar(c, cls) {
     const m = g(() => byId(c.m)); if (!m) return '';
     const falta = c.stake - g(() => me().s, 0);
     if (falta > 0) return `<button type="button" class="rt-ok off ${cls || ''}" disabled><span>Te faltan</span> <b class="num">${N(falta)}</b>${g(() => coin(), '')}</button>`;
     const gana = pagoSiEntra(c, ladoRival(m, c.fp)) || c.stake * 2;
-    return `<button type="button" class="rt-ok ${cls || ''}" data-accept="${c.id}"><span>Aceptar · pones</span> <b class="num">${N(c.stake)}</b><span>, ganas</span> <b class="num">${N(gana)}</b></button>`;
+    return `<button type="button" class="rt-ok ${cls || ''}" data-accept="${c.id}"><span>Aceptar · pones</span> <b class="num">${N(c.stake)}</b><span>, cobras</span> <b class="num">${N(gana)}</b></button>`;
   }
   // "Unirme con Arsenal, pones 250": un boton por lado, un toque (la confirmacion es el propio boton). Sin saldo, apagado con lo que falta
   function unirme(c, p, cls) {
     const m = g(() => byId(c.m)); if (!m) return '';
     const falta = c.stake - g(() => me().s, 0), eq = p === 'X' ? '<b class="rt-eq">Empate</b>' : `<b class="rt-eq" data-notr>${esc(g(() => pn(m, p), p))}</b>`;
     if (falta > 0) return `<button type="button" class="rt-ok rt-j off ${cls || ''}" disabled><span class="rt-j1"><span>Unirme con</span> ${eq}</span><span class="rt-j2"><span>Te faltan</span> <b class="num">${N(falta)}</b></span></button>`;
-    const gana = c.v2 ? pagoSiEntra(c, p) : 0;
-    return `<button type="button" class="rt-ok rt-j ${cls || ''}" data-accept="${c.id}|${p}" data-lado="${p}"><span class="rt-j1"><span>Unirme con</span> ${eq}</span><span class="rt-j2"><span>pones</span> <b class="num">${N(c.stake)}</b>${gana ? `<span>, ganas</span> <b class="num">${N(gana)}</b>` : ''}</span></button>`;
+    const gana = pagoSiEntra(c, p);
+    return `<button type="button" class="rt-ok rt-j ${cls || ''}" data-accept="${c.id}|${p}" data-lado="${p}"><span class="rt-j1"><span>Unirme con</span> ${eq}</span><span class="rt-j2"><span>pones</span> <b class="num">${N(c.stake)}</b>${gana ? `<span>, cobras</span> <b class="num">${N(gana)}</b>` : ''}</span></button>`;
   }
   // todos los lados a los que puedo unirme (los del partido: local, empate si hay, visitante)
   const botonesUnir = (c, cls) => (puedeEntrar(c) ? picksDe(byId(c.m)).map((p) => unirme(c, p, cls)).join('') : '');
@@ -182,20 +183,19 @@
       + otros.map((f) => `<button type="button" class="rp-q ${P.to === f.id ? 'on' : ''}" data-pn="to|${f.id}">${av(f.id, 'xl')}<b data-notr>${esc(f.n)}</b></button>`).join('');
     const lado = (p) => p === 'X' ? `<button type="button" class="rp-l x ${P.p === 'X' ? 'on' : ''}" data-pn="p|X"><i class="rc-x">=</i><b>Empate</b></button>`
       : `<button type="button" class="rp-l ${P.p === p ? 'on' : ''}" data-pn="p|${p}">${logo(m, p === '1' ? 'a' : 'b')}<b data-notr>${esc(pn(m, p))}</b></button>`;
-    const nota = !P.p ? '' : P.p === 'X' ? `<span>Tu rival se queda con</span> <b data-notr>${esc(pn(m, rival))}</b>` : `<span>Tu rival se queda con</span> <b data-notr>${esc(pn(m, rival))}</b>${tres ? ' <span>· si empatan y nadie va con el empate, perdéis los dos</span>' : ''}`;
+    const nota = !P.p ? '' : P.p === 'X' ? `<span>Tu rival se queda con</span> <b data-notr>${esc(pn(m, rival))}</b>` : `<span>Tu rival se queda con</span> <b data-notr>${esc(pn(m, rival))}</b>${tres ? ' <span>· si empatan y nadie va con el empate, se os devuelve</span>' : ''}`;
     const quienN = P.to === 'any' ? '' : g(() => fr(P.to).n, '');
     const boton = st < 1 ? `<button type="button" class="go rp-go" disabled><span>Escribe cuánto</span></button>`
       : st > MAXR ? `<button type="button" class="go rp-go" disabled><span>El reto máximo es 100.000</span></button>`
       : falta > 0 ? `<button type="button" class="go rp-go" disabled><span>Te faltan</span> <b>${N(falta)}</b></button>`
       : !P.p ? `<button type="button" class="go rp-go" disabled><span>Elige tu lado</span></button>`
       : `<button type="button" class="go rp-go" data-pn="go"><span>Retar por</span> <b>${N(st)}</b></button>`;
-    // lo que cobras si aciertas: tu apuesta a la banca (cuota de ahora, se queda fija al retar) + lo que pongan los que entren en contra
-    const o = P.p ? po(m, P.p) : null, banca = o ? Math.round(st * o) : 0;
+    // lo que cobras si aciertas (db/104): lo tuyo mas lo que pone el rival, sin nada de la banca
     const chip = (v, t, ti) => { const n = v === 'mitad' ? Math.floor(saldo / 2) : v === 'todo' ? Math.min(MAXR, saldo) : v; return `<button type="button" class="rp-f1 ${st === n && n > 0 ? 'on' : ''}" data-pn="st|${v}"${ti ? ` title="${ti}"` : ''}>${t}</button>` };
-    const cobras = !P.p || !o || st < 1 ? `<span class="nw"><span>Pones</span> <b class="num">${N(st)}</b>${g(() => coin(), '')}</span> <span>·</span> <span class="nw"><span>elige tu lado para ver lo que cobras</span></span>`
-      : `<span class="nw"><span>Si aciertas cobras</span> <b class="num">${N(banca)}</b>${g(() => coin(), '')}</span> <span class="nw"><span>de la banca (cuota</span> <b class="num">${O(o)}</b><span>)</span></span>
-         <span class="nw"><span>+</span> <b class="num">${N(st)}</b>${g(() => coin(), '')} <span>${P.to === 'any' ? 'de cada uno que entre en contra' : 'de tu rival si acepta'}</span></span>
-         <span class="rp-s2">Si nadie entra en contra, la banca juega contra ti: tu apuesta cuenta igual, a esa cuota</span>`;
+    const cobras = !P.p || st < 1 ? `<span class="nw"><span>Pones</span> <b class="num">${N(st)}</b>${g(() => coin(), '')}</span> <span>·</span> <span class="nw"><span>elige tu lado para ver lo que cobras</span></span>`
+      : `<span class="nw"><span>Si aciertas cobras</span> <b class="num">${N(st * 2)}</b>${g(() => coin(), '')}</span> <span class="nw"><span>lo tuyo y lo que pone tu rival</span></span>
+         <span class="rp-s2">Si entra más gente, los que aciertan se reparten todo lo puesto</span>
+         <span class="rp-s2">${P.to === 'any' ? 'Si nadie entra en contra, se te devuelve' : 'Si no acepta, se te devuelve'}</span>`;
     const html = `<div class="rp-f" data-pn="x"></div><section class="rp-c">
       <header><span class="lab">Retar</span><button type="button" class="rp-x" data-pn="x" aria-label="Cerrar"><svg viewBox="0 0 24 24"><path d="M6 6l12 12M18 6L6 18"/></svg></button></header>
       <p class="rp-m"><b data-notr>${esc(m.a)}</b> <i>vs</i> <b data-notr>${esc(m.b)}</b></p>
@@ -257,7 +257,7 @@
     const now = new Map(CH.map((c) => [c.id, { st: c.st, ab: !!c.ab, ks: pl(c).map((x) => x.k) }]));
     if (PREV) for (const c of CH) {
       const p = PREV.get(c.id), m = byId(c.m); if (!m) continue;
-      if (!p && c.st === 'pending' && c.ab && c.from !== MEK && isOpen(m)) avisa(`${fr(c.from).n} reta a cualquiera`, `${m.a} vs ${m.b} · pones ${N(c.stake)}, ganas ${N(pagoSiEntra(c, ladoRival(m, c.fp)) || c.stake * 2)}`);
+      if (!p && c.st === 'pending' && c.ab && c.from !== MEK && isOpen(m)) avisa(`${fr(c.from).n} reta a cualquiera`, `${m.a} vs ${m.b} · pones ${N(c.stake)}, cobras ${N(pagoSiEntra(c, ladoRival(m, c.fp)) || c.stake * 2)}`);
       // alguien entra en un reto en el que estoy (el mio abierto, o uno al que me uni)
       if (p && p.ks.includes(MEK)) {
         const nuevos = pl(c).filter((x) => !p.ks.includes(x.k) && x.k !== MEK);
